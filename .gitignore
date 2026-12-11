@@ -1,0 +1,11 @@
+.DS_Store
+dist/
+node_modules/
+.vercel/
+.env*
+playwright-report/
+test-results/
+
+# Personal exports downloaded from the tracker
+my-health-tracker-*.json
+my-health-history-*.csv

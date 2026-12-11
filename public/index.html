@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f7f2" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="description" content="Особистий щоденник звичок, харчування й самопочуття." />
+    <title>My Health Tracker · Мій день</title>
+    <link rel="icon" href="/icons/leaf-mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="mast-in">
+        <a class="brand" href="#today"
+          ><img src="/icons/leaf-mark.svg" width="38" height="38" alt="" />My Health Tracker</a
+        ><span class="local" id="local-status">На цьому пристрої</span>
+      </div>
+    </header>
+    <main id="app"><p>Відкриваємо щоденник…</p></main>
+    <nav id="nav" aria-label="Головна навігація"></nav>
+    <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>Для роботи локального щоденника увімкніть JavaScript.</noscript>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Мій трекер</title>
+  <rect width="512" height="512" fill="#355b48"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M178 382 C204 345 224 317 239 274 S264 190 296 144" fill="none" stroke="#f4f3df" stroke-width="9"/>
+    <path d="M210 336 C165 329 143 301 135 258 C181 266 209 296 210 336Z" fill="#b9cbb0"/>
+    <path d="M228 301 C240 259 277 238 326 236 C311 274 279 303 228 301Z" fill="#f3f1dc"/>
+    <path d="M244 257 C201 249 182 212 181 171 C218 187 245 213 244 257Z" fill="#d0dbbf"/>
+    <path d="M264 209 C277 173 313 154 357 156 C341 189 308 211 264 209Z" fill="#c6d6b8"/>
+    <path d="M281 165 C280 135 294 110 321 91 C330 126 316 153 281 165Z" fill="#f3f1dc"/>
+    <g fill="none" stroke="#577962" stroke-width="3.4">
+      <path d="M205 330 Q171 300 154 279 M236 295 Q273 265 308 246 M240 247 Q212 217 195 191 M274 202 Q311 176 336 167 M287 157 Q305 131 315 110"/>
+    </g>
+  </g>
+</svg>

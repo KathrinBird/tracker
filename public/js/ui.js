@@ -1,0 +1,306 @@
+import { recordAt, cycleDay, formatDate, shift } from './model.js';
+export const e = (v) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[ch],
+  );
+const paths = {
+  today: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/>',
+  calendar:
+    '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m4 0h1m-6 3h1"/>',
+  stats: '<path d="M4 20h17M6 16v-4m5 4V8m5 8V4"/>',
+  settings:
+    '<path d="m9 3-.8 2.1-2 .9-2.1-.4-1.6 2.8 1.4 1.7v2.3l-1.4 1.8L4.1 17l2.2-.3 1.9 1L9 20h3l.9-2.3 2-1 2.2.3 1.6-2.8-1.4-1.8v-2.3l1.4-1.7-1.6-2.8-2.2.4-2-.9L12 3z" transform="translate(1.5 .5)"/><circle cx="12" cy="12" r="3"/>',
+  check: '<path d="m5 12 4 4 10-10"/>',
+  circle: '<circle cx="12" cy="12" r="8.5"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  moon: '<path d="M20 14.1A8.8 8.8 0 0 1 9.9 4a8.6 8.6 0 1 0 10.1 10.1Z"/>',
+  sunrise: '<path d="M3 17h18M5 21h14M7 17a5 5 0 0 1 10 0M12 3v5m-8 2 2 2m12 0 2-2"/>',
+  leaf: '<path d="M20 3C10 2 3 6 5 14c2.5 8 15 3 15-11Z"/><path d="m3 21 12-13"/>',
+  drop: '<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z"/><path d="M8.5 15a3.5 3.5 0 0 0 3.5 3.5"/>',
+  glass: '<path d="M5 3h14l-2 17H7zM6 10c4-3 8 2 12-1"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  list: '<path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/>',
+  cycle: '<path d="M4 10a8 8 0 0 1 13-5l2 2m0-4v4h-4M20 14a8 8 0 0 1-13 5l-2-2m0 4v-4h4"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  pulse: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+  pen: '<path d="m4 16 11-11 4 4L8 20l-5 1zM13 7l4 4"/>',
+  food: '<path d="M5 3v5c0 3 6 3 6 0V3M8 3v18m10 0v-8h-3c0-5 1-8 3-10z"/>',
+  pill: '<path d="M20 4a5 5 0 0 1 0 7l-9 9a5 5 0 0 1-7-7l9-9a5 5 0 0 1 7 0ZM8 9l7 7"/>',
+  note: '<path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 5h8m-8 4h8m-8 4h4"/>',
+  shield: '<path d="m12 2 8 4v6c0 4-4 8-8 10-4-2-8-6-8-10V6z"/><path d="m8 12 3 3 5-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  book: '<path d="M4 4h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v15h-6a3 3 0 0 0-2 1 3 3 0 0 0-2-1H4zM12 5v15"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5zm-9 10 9 5 9-5m-18 5 9 5 9-5"/>',
+  save: '<path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/>',
+  grid: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18m6-18v18"/>',
+};
+export const icon = (id, size = 20) =>
+  '<svg aria-hidden="true" width="' +
+  size +
+  '" height="' +
+  size +
+  '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">' +
+  (paths[id] || paths.leaf) +
+  '</svg>';
+export const opt = (v, label, selected) =>
+  '<option value="' + e(v) + '" ' + (v === selected ? 'selected' : '') + '>' + e(label) + '</option>';
+export function button(
+  action,
+  label,
+  { id = '', value = '', cls = 'soft', symbol = '', only = false, attrs = '' } = {},
+) {
+  return (
+    '<button type="button" class="' +
+    cls +
+    '" data-act="' +
+    e(action) +
+    '" data-id="' +
+    e(id) +
+    '" data-value="' +
+    e(value) +
+    '" ' +
+    attrs +
+    (only ? ' aria-label="' + e(label) + '" title="' + e(label) + '"' : '') +
+    '>' +
+    (symbol ? icon(symbol, only ? 17 : 16) : '') +
+    (only ? '' : e(label)) +
+    '</button>'
+  );
+}
+export const ib = (a, id, sym, label, value = '') =>
+  button(a, label, {
+    id,
+    value,
+    symbol: sym,
+    only: true,
+    cls: 'iconbtn',
+  });
+export const num = (n) =>
+  new Intl.NumberFormat('uk-UA', {
+    maximumFractionDigits: 1,
+  }).format(n);
+export const dayText = (d) =>
+  formatDate(d, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+export const titleCase = (t) => (t ? t[0].toLocaleUpperCase('uk') + t.slice(1) : '');
+export const statusLabel = {
+  done: 'Виконано',
+  skipped: 'Пропущено',
+  na: 'Не застосовується',
+};
+export const sectionIcon = (id) =>
+  ({
+    morning: 'sunrise',
+    evening: 'moon',
+    bed: 'moon',
+    breakfast: 'food',
+    lunch: 'food',
+    dinner: 'food',
+    day: 'leaf',
+    macros: 'stats',
+    notes: 'note',
+  })[id] || 'pill';
+export function dateHeader(journal, day, title, withCycle = true) {
+  return (
+    '<div class="page-head"><div><div class="eyebrow">' +
+    e(dayText(day)) +
+    '</div><h1>' +
+    e(title) +
+    '</h1></div><div class="head-tools">' +
+    (withCycle
+      ? button('cycle', 'День циклу · ' + (cycleDay(journal, day) ?? '—'), {
+          symbol: 'cycle',
+          cls: 'outline cycle',
+        })
+      : '') +
+    '<div class="date-nav">' +
+    ib('date-step', '', 'left', 'Попередній день', '-1') +
+    ib('pick-date', '', 'calendar', 'Обрати дату') +
+    ib('date-step', '', 'right', 'Наступний день', '1') +
+    '</div></div></div>'
+  );
+}
+export function navHTML(tab) {
+  return (
+    '<div class="nav-in">' +
+    [
+      ['today', 'Сьогодні'],
+      ['calendar', 'Календар'],
+      ['stats', 'Статистика'],
+      ['settings', 'Налаштування'],
+    ]
+      .map(
+        ([key, name]) =>
+          '<a href="#' +
+          key +
+          '" class="' +
+          (key === tab ? 'active' : '') +
+          '" ' +
+          (key === tab ? 'aria-current="page"' : '') +
+          '>' +
+          icon(key, 21) +
+          '<span>' +
+          name +
+          '</span></a>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
+export function seg(action, entries, current) {
+  return (
+    '<div class="seg">' +
+    entries
+      .map(([key, label, sym]) =>
+        button(action, label, {
+          value: key,
+          symbol: sym,
+          cls: key === current ? 'selected' : '',
+          attrs: 'aria-pressed="' + (key === current) + '"',
+        }),
+      )
+      .join('') +
+    '</div>'
+  );
+}
+export const field = (label, input) =>
+  '<label class="field"><span>' + e(label) + '</span>' + input + '</label>';
+export const input = (name, val = '', type = 'text', attrs = '') =>
+  '<input type="' + type + '" name="' + e(name) + '" value="' + e(val) + '" ' + attrs + '>';
+export function valueForm(journal, day, item) {
+  const r = recordAt(journal, day, item.id),
+    val = r?.status === 'done' ? r.value : '';
+  const label = 'aria-label="' + e(item.name) + '"';
+  let control;
+  if (item.type === 'select')
+    control =
+      '<select name="value" ' +
+      label +
+      '>' +
+      opt('', '—', val) +
+      (item.options || []).map((k) => opt(k, k, val)).join('') +
+      '</select>';
+  else if (item.type === 'text')
+    control =
+      '<textarea name="value" ' + label + ' rows="1" placeholder="Записати…">' + e(val) + '</textarea>';
+  else
+    control = input(
+      'value',
+      val,
+      item.type === 'counter' ? 'number' : item.type,
+      label +
+        (['number', 'counter'].includes(item.type)
+          ? ' min="0" step="' +
+            (item.type === 'counter' ? '1' : 'any') +
+            '" inputmode="decimal" placeholder="—"'
+          : ''),
+    );
+  if (item.id === 'sleep' && item.type === 'time')
+    control +=
+      '<select name="eventDate" aria-label="Дата засинання">' +
+      opt(day, 'Цього вечора', r?.eventDate || day) +
+      opt(shift(day, 1), 'Після опівночі', r?.eventDate) +
+      '</select>';
+  if (item.type === 'counter')
+    control =
+      button('count-step', 'Зменшити ' + item.name, {
+        id: item.id,
+        value: '-1',
+        cls: 'mini',
+        symbol: 'left',
+        only: true,
+      }) +
+      control +
+      button('count-step', 'Збільшити ' + item.name, {
+        id: item.id,
+        value: '1',
+        cls: 'mini',
+        symbol: 'plus',
+        only: true,
+      });
+  return (
+    '<form class="value-form ' +
+    (item.type === 'text' || item.type === 'counter' || item.id === 'sleep' ? 'wide-input' : '') +
+    '" data-form="value" data-id="' +
+    e(item.id) +
+    '" data-date="' +
+    day +
+    '">' +
+    control +
+    (item.unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(item.unit) + '</small>' : '') +
+    '<button class="save-value" aria-label="Зберегти ' +
+    e(item.name) +
+    '" title="Зберегти">' +
+    icon('check', 16) +
+    '</button></form>'
+  );
+}
+export function row(journal, day, item) {
+  const r = recordAt(journal, day, item.id);
+  const skipped = r && r.status !== 'done';
+  const hints = [
+    item.dose || (item.target && item.target + ' ' + (item.type === 'check' ? '' : item.unit || '')),
+    skipped && (r.status === 'na' ? item.naLabel || statusLabel.na : statusLabel.skipped),
+  ].filter(Boolean);
+  return (
+    '<div class="row ' +
+    (r?.status === 'done' ? 'done' : '') +
+    '" data-row="' +
+    e(item.id) +
+    '"><div class="row-label"><span>' +
+    e(item.name) +
+    '</span>' +
+    (hints.length ? '<small>' + e(hints.join(' · ')) + '</small>' : '') +
+    '</div><div class="row-controls">' +
+    (item.type === 'check'
+      ? button('toggle', item.name, {
+          id: item.id,
+          symbol: r?.status === 'done' ? 'check' : '',
+          cls: 'round-check ' + (r?.status === 'done' ? 'on' : ''),
+          only: true,
+          attrs: 'role="checkbox" aria-checked="' + (r?.status === 'done') + '"',
+        })
+      : valueForm(journal, day, item)) +
+    ib('entry-menu', item.id, 'more', 'Дії для ' + item.name) +
+    '</div></div>'
+  );
+}
+export function groups(journal, day, rows) {
+  const labels = {
+    habit: 'Звички',
+    food: 'Харчування',
+    supplement: 'Добавки',
+    note: 'Нотатки',
+  };
+  const order = [...new Set(rows.map((i) => i.group))];
+  return order
+    .map(
+      (g) =>
+        (order.length > 1 ? '<h4 class="list-sub">' + labels[g] + '</h4>' : '') +
+        rows
+          .filter((i) => i.group === g)
+          .map((i) => row(journal, day, i))
+          .join(''),
+    )
+    .join('');
+}
+export const empty = (msg) => '<p class="empty">' + e(msg) + '</p>';
+export const formEnd = (label = 'Зберегти') =>
+  '<div class="form-actions"><button type="button" class="outline" data-act="close">Скасувати</button><button class="primary">' +
+  e(label) +
+  '</button></div>';

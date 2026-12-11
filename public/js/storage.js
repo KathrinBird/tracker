@@ -1,0 +1,284 @@
+import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue } from './model.js';
+const idOK = (id) =>
+  typeof id === 'string' &&
+  /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(id) &&
+  !Object.hasOwn(Object.prototype, id) &&
+  id !== 'prototype';
+const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const str = (x) => typeof x === 'string';
+const dayOrEmpty = (x) => !x || validDate(x);
+function requireValid(value) {
+  if (!value) throw new Error('Файл містить пошкоджені або неповні дані.');
+}
+function uniqueList(list, check) {
+  requireValid(
+    Array.isArray(list) &&
+      list.every((x) => obj(x) && idOK(x.id) && check(x)) &&
+      new Set(list.map((x) => x.id)).size === list.length,
+  );
+}
+function validItem(item) {
+  if (
+    !idOK(item.id) ||
+    !str(item.name) ||
+    !idOK(item.category) ||
+    !['habit', 'food', 'supplement', 'note'].includes(item.group) ||
+    !['check', 'number', 'time', 'text', 'counter', 'select'].includes(item.type) ||
+    !dayOrEmpty(item.start) ||
+    !dayOrEmpty(item.end)
+  )
+    return false;
+  if (item.cycleMin != null && (!Number.isInteger(item.cycleMin) || item.cycleMin < 1)) return false;
+  if (item.options != null && (!Array.isArray(item.options) || !item.options.every(str))) return false;
+  if (item.type === 'select' && !item.options?.length) return false;
+  if (item.cupMl != null && (!Number.isFinite(item.cupMl) || item.cupMl <= 0)) return false;
+  if (!item.rule) return true;
+  const r = item.rule;
+  if (r.kind === 'weekdays')
+    return Array.isArray(r.days) && r.days.every((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  if (r.kind === 'dates') return Array.isArray(r.dates) && r.dates.every(validDate);
+  if (r.kind === 'weekly') return Number.isInteger(r.count) && r.count >= 1 && r.count <= 7;
+  if (r.kind === 'cycle')
+    return Number.isInteger(r.min) && Number.isInteger(r.max) && r.min > 0 && r.max >= r.min;
+  return ['daily', 'period'].includes(r.kind);
+}
+function validateConfig(config) {
+  requireValid(obj(config));
+  uniqueList(config.protocols, (p) => str(p.name));
+  requireValid(config.protocols.some((p) => p.id === config.protocolId));
+  requireValid(obj(config.schedule));
+  uniqueList(
+    config.categories,
+    (k) =>
+      str(k.name) &&
+      (!k.chronological || (Object.hasOwn(config.schedule, k.anchor) && Number.isFinite(k.offset))),
+  );
+  uniqueList(
+    config.courses,
+    (k) =>
+      str(k.name) &&
+      dayOrEmpty(k.start) &&
+      dayOrEmpty(k.end) &&
+      (!k.confirmed || validDate(k.start)) &&
+      typeof k.confirmed === 'boolean' &&
+      Number.isInteger(k.months) &&
+      k.months >= 0 &&
+      (!k.afterCourses || (Array.isArray(k.afterCourses) && k.afterCourses.every(idOK))) &&
+      (!k.delayDays || (Number.isInteger(k.delayDays) && k.delayDays >= 0)) &&
+      (!k.cycles || (Number.isInteger(k.cycles) && k.cycles > 0)) &&
+      Array.isArray(k.doseChanges) &&
+      k.doseChanges.every(
+        (v) => obj(v) && validDate(v.date) && str(v.dose) && (!v.intakeId || idOK(v.intakeId)),
+      ),
+  );
+  uniqueList(
+    config.items,
+    (i) =>
+      validItem(i) &&
+      config.categories.some((k) => k.id === i.category) &&
+      (!i.courseId || config.courses.some((k) => k.id === i.courseId)) &&
+      (!i.protocolId || config.protocols.some((k) => k.id === i.protocolId)),
+  );
+  requireValid(
+    obj(config.schedule) &&
+      ['wake', 'breakfast', 'lunch', 'dinner', 'sleep'].every((k) => timeOK(config.schedule[k])),
+  );
+}
+export function readBackup(source) {
+  requireValid(obj(source));
+  const s = structuredClone(source);
+  if (s.schema === 1) {
+    s.settings = {
+      ...defaultSettings,
+      ...s.settings,
+    };
+    s.schema = 2;
+  }
+  if (s.schema !== SCHEMA) throw new Error('Цю версію резервної копії не підтримано.');
+  requireValid(
+    obj(s.settings) &&
+      str(s.settings.zone) &&
+      ['hideDone', 'autoNext', 'macros'].every((k) => typeof s.settings[k] === 'boolean') &&
+      Number.isFinite(s.settings.teaMl) &&
+      s.settings.teaMl > 0,
+  );
+  new Intl.DateTimeFormat('uk', {
+    timeZone: s.settings.zone,
+  });
+  requireValid(Array.isArray(s.revisions) && s.revisions.length && s.revisions[0].effective === '0001-01-01');
+  s.revisions.forEach((r, n) => {
+    requireValid(
+      obj(r) &&
+        validDate(r.effective) &&
+        Number.isInteger(r.version) &&
+        r.version > 0 &&
+        (!n ||
+          r.effective > s.revisions[n - 1].effective ||
+          (r.effective === s.revisions[n - 1].effective && r.version > s.revisions[n - 1].version)),
+    );
+    validateConfig(r.config);
+  });
+  requireValid(obj(s.cycles) && obj(s.records));
+  s.dayPlans ??= {};
+  requireValid(obj(s.dayPlans));
+  for (const [d, p] of Object.entries(s.dayPlans)) {
+    requireValid(
+      validDate(d) &&
+        obj(p) &&
+        (p.schedule == null || obj(p.schedule)) &&
+        (p.moves == null || obj(p.moves)) &&
+        Object.entries(p.schedule || {}).every(
+          ([k, v]) => ['wake', 'breakfast', 'lunch', 'dinner', 'sleep'].includes(k) && timeOK(v),
+        ) &&
+        Object.entries(p.moves || {}).every(([k, v]) => idOK(k) && idOK(v)),
+    );
+  }
+  for (const [d, c] of Object.entries(s.cycles))
+    requireValid(
+      validDate(d) &&
+        obj(c) &&
+        (c.day == null || (Number.isInteger(c.day) && c.day > 0)) &&
+        (c.start == null || typeof c.start === 'boolean') &&
+        (!c.note || str(c.note)),
+    );
+  for (const [d, day] of Object.entries(s.records)) {
+    requireValid(validDate(d) && obj(day));
+    for (const [id, r] of Object.entries(day)) {
+      requireValid(
+        idOK(id) &&
+          obj(r) &&
+          r.itemId === id &&
+          r.date === d &&
+          statuses.includes(r.status) &&
+          obj(r.snapshot) &&
+          r.snapshot.id === id &&
+          validItem(r.snapshot) &&
+          validDate(r.eventDate) &&
+          Number.isInteger(r.version) &&
+          str(r.created) &&
+          str(r.updated),
+      );
+      if (r.status !== 'done') requireValid(r.value == null);
+      else requireValid(validValue(r.snapshot, r.value));
+    }
+  }
+  return s;
+}
+let connection;
+const channel =
+  typeof window !== 'undefined' && window.BroadcastChannel ? new BroadcastChannel('mht-changes') : null;
+export function subscribe(change) {
+  if (channel) channel.onmessage = change;
+}
+function openDB() {
+  if (!connection)
+    connection = new Promise((resolve, reject) => {
+      const req = indexedDB.open('my-health-tracker', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('journal');
+      req.onerror = () => {
+        connection = null;
+        reject(req.error);
+      };
+      req.onblocked = () => {
+        connection = null;
+        reject(new Error('Закрийте інші вкладки трекера й оновіть сторінку.'));
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          connection = null;
+        };
+        resolve(db);
+      };
+    });
+  return connection;
+}
+let pendingWrites = 0;
+function guardPendingWrite(event) {
+  event.preventDefault();
+  event.returnValue = '';
+}
+export async function transact(change, options) {
+  if (!change) return runTransaction(change, options);
+  if (pendingWrites++ === 0) window.addEventListener('beforeunload', guardPendingWrite);
+  try {
+    return await runTransaction(change, options);
+  } finally {
+    if (--pendingWrites === 0) window.removeEventListener('beforeunload', guardPendingWrite);
+  }
+}
+// Read-modify-write inside one IndexedDB transaction serializes changes across tabs.
+async function runTransaction(change, { validate = false } = {}) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('journal', 'readwrite', { durability: 'strict' });
+    const store = tx.objectStore('journal');
+    const req = store.get('state');
+    let next, failure;
+    req.onsuccess = () => {
+      try {
+        next = req.result ?? initialState();
+        if (validate || next.schema !== SCHEMA) next = readBackup(next);
+        if (change) next = change(next) ?? next;
+        if (change || !req.result || req.result.schema !== SCHEMA) store.put(next, 'state');
+      } catch (e) {
+        failure = e;
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => {
+      if (change) channel?.postMessage('changed');
+      resolve(next);
+    };
+    tx.onabort = tx.onerror = () =>
+      reject(failure || tx.error || new Error('Не вдалося зберегти зміни на пристрої.'));
+  });
+}
+const cell = (value) => {
+  let s = String(value ?? '');
+  if (/^[=+@\-\t\r]/.test(s)) s = "'" + s;
+  return '"' + s.replaceAll('"', '""') + '"';
+};
+export function exportCSV(journal) {
+  const rows = [
+    [
+      'Дата',
+      'Пункт',
+      'Категорія',
+      'Статус',
+      'Значення',
+      'Одиниця',
+      'Дозування',
+      'Дата події',
+      'Фактичний час',
+      'Версія',
+      'День циклу',
+      'Початок менструації',
+      'Нотатка циклу',
+    ],
+  ];
+  const dates = [...new Set([...Object.keys(journal.records), ...Object.keys(journal.cycles)])].sort();
+  for (const d of dates) {
+    for (const r of Object.values(journal.records[d] || {}))
+      rows.push([
+        d,
+        r.snapshot.name,
+        r.snapshot.categoryName || r.snapshot.category,
+        {
+          done: 'Виконано',
+          skipped: 'Пропущено',
+          na: 'Не застосовується',
+        }[r.status],
+        r.value,
+        r.snapshot.unit,
+        r.snapshot.dose,
+        r.eventDate,
+        r.actualTime,
+        r.version,
+      ]);
+    const c = journal.cycles[d];
+    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note]);
+  }
+  return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
