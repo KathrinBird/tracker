@@ -13,6 +13,8 @@ import {
   amount,
   cycleDay,
   timeline,
+  canMarkMeal,
+  present,
 } from './model.js';
 import { transact, subscribe, readBackup, exportCSV } from './storage.js';
 import { backupControls } from './backups.js';
@@ -31,6 +33,8 @@ import {
 } from './ui.js';
 import { todayView } from './today.js';
 import { calendarView, statsView } from './history.js';
+import { bindRecaps } from './recap.js';
+import { recapRange } from './recap-data.js';
 import {
   settingsView,
   scheduleForm,
@@ -50,6 +54,7 @@ let journal,
   imported = null,
   entryDate = null;
 const drafts = new Map();
+bindRecaps(app);
 const view = {
   date: '',
   month: '',
@@ -64,6 +69,7 @@ const view = {
   calendarMode: 'month',
   tableGroup: 'supplement',
   period: 'week',
+  recapDate: '',
   metric: 'water',
   regGroup: 'habit',
   settingsTab: 'protocol',
@@ -223,7 +229,7 @@ function entryEditor(id, day) {
     '<p class="muted">' +
     e(dayText(day)) +
     ' · ' +
-    e(r ? statusLabel[r.status] : 'Не відмічено') +
+    e(r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] : 'Не відмічено') +
     '</p>' +
     (target ? '<p>' + e(target) + (i.target && i.type === 'number' ? ' ' + e(i.unit) : '') + '</p>' : '') +
     (i.note ? '<p class="muted">' + e(i.note) + '</p>' : '');
@@ -237,6 +243,9 @@ function entryEditor(id, day) {
     });
   html +=
     '<div class="entry-actions">' +
+    (canMarkMeal(i) && !r?.unmeasured
+      ? button('meal-present', 'Було без кількості', { id, cls: 'primary', symbol: 'check' })
+      : '') +
     button('set-status', 'Пропущено', {
       id,
       value: 'skipped',
@@ -493,6 +502,9 @@ async function action(a, id, v) {
         animate: a === 'toggle',
       });
       return;
+    case 'meal-present':
+      await saveEntry(d, id, () => present);
+      return;
     case 'set-status':
       await saveEntry(d, id, () => null, {
         status: v === 'clear' ? 'done' : v,
@@ -544,6 +556,7 @@ async function action(a, id, v) {
       break;
     case 'open-day':
       view.mode = 'all';
+      view.filter = 'all';
       view.expanded = new Set(
         plan(journal, d)
           .items.filter((i) => recordAt(journal, d, i.id))
@@ -559,7 +572,18 @@ async function action(a, id, v) {
       return;
     case 'period':
       view.period = v;
+      view.recapDate = view.date < currentDate() ? view.date : currentDate();
       break;
+    case 'recap-open':
+      view.period = id;
+      view.recapDate = v;
+      location.hash = 'stats';
+      return;
+    case 'recap-step': {
+      const { priorStart, next } = recapRange(view.period, view.recapDate, currentDate());
+      view.recapDate = v === '-1' ? priorStart : next;
+      break;
+    }
     case 'reg-group':
       view.regGroup = v;
       break;

@@ -1,3 +1,6 @@
+import { regularity, recapRange, bedtimeMinutes } from './recap-data.js';
+import { recapView } from './recap.js';
+export { regularity };
 import {
   plan,
   revisionAt,
@@ -94,9 +97,7 @@ function dayPreview(journal, day) {
           '<div class="fact"><span>' +
           e(r.snapshot.name) +
           '</span><b>' +
-          e(r.value) +
-          ' ' +
-          e(r.snapshot.unit) +
+          (r.unmeasured ? '✓ Було без кількості' : e(r.value) + ' ' + e(r.snapshot.unit)) +
           '</b></div>',
       )
       .join('') +
@@ -173,9 +174,11 @@ export function monthTable(journal, first, group) {
                 ? r.status === 'skipped'
                   ? '↷'
                   : '–'
-                : r.snapshot.type === 'check'
-                  ? '●'
-                  : r.value
+                : r.unmeasured
+                  ? '✓'
+                  : r.snapshot.type === 'check'
+                    ? '●'
+                    : r.value
               : i.type === 'check'
                 ? '○'
                 : '·';
@@ -187,7 +190,7 @@ export function monthTable(journal, first, group) {
                 cls: 'cell ' + (r?.status === 'done' ? 'recorded' : ''),
                 attrs:
                   'aria-label="' +
-                  e(i.name + ', ' + d + ': ' + (r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
+                  e(i.name + ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
                   '"',
               }) +
               '</td>'
@@ -248,6 +251,7 @@ export const metrics = {
 };
 export function metricValue(journal, day, id) {
   if (id === 'water') return fluid(journal, day);
+  if (id === 'sleep') return bedtimeMinutes(recordAt(journal, day, id));
   if (id === 'grain') {
     const grams = ['breakfast', 'lunch', 'dinner']
       .map((k) => amount(journal, day, k + '-grain'))
@@ -258,7 +262,7 @@ export function metricValue(journal, day, id) {
   if (val == null) return null;
   if (!metrics[id][1])
     return typeof val === 'string' && /^\d{2}:\d{2}$/.test(val)
-      ? mins(val) + (id === 'sleep' && recordAt(journal, day, id)?.eventDate > day ? 1440 : 0)
+      ? mins(val)
       : null;
   return Number.isFinite(val) ? val : null;
 }
@@ -270,33 +274,6 @@ export function metricSummary(journal, dates, id) {
     n: present.length,
     mean: present.length ? present.reduce((a, b) => a + b, 0) / present.length : null,
   };
-}
-export function regularity(journal, dates) {
-  const entries = new Map();
-  for (const d of dates) {
-    for (const i of plan(journal, d).items) {
-      if (!['supplement', 'habit'].includes(i.group)) continue;
-      const r = recordAt(journal, d, i.id);
-      if (r?.status === 'na') continue;
-      if (!entries.has(i.id))
-        entries.set(i.id, {
-          item: i,
-          count: 0,
-          expected: 0,
-          weeks: new Map(),
-        });
-      const v = entries.get(i.id);
-      if (r?.status === 'done') v.count++;
-      if (i.rule?.kind === 'weekly') {
-        const wk = shift(d, -weekday(d)),
-          quota = v.weeks.get(wk) || 0;
-        if (quota >= i.rule.count) continue;
-        v.weeks.set(wk, quota + 1);
-      }
-      v.expected++;
-    }
-  }
-  return [...entries.values()];
 }
 function graph(values, dates, formatValue, targetRange) {
   const points = values.filter((v) => v != null);
@@ -361,9 +338,12 @@ function graph(values, dates, formatValue, targetRange) {
   );
 }
 export function statsView(journal, view) {
-  const end = view.period === 'custom' ? view.to : view.date,
-    start =
-      view.period === 'custom' ? view.from : view.period === 'week' ? shift(end, -6) : end.slice(0, 8) + '01';
+  const today = zoned(journal.settings.zone).date;
+  const range = ['season', 'year', 'custom'].includes(view.period)
+    ? recapRange(view.period, view.recapDate || view.date, today, view.from, view.to)
+    : null;
+  const end = range?.end || view.date;
+  const start = range?.start || (view.period === 'week' ? shift(end, -6) : end.slice(0, 8) + '01');
   const dates = Array.from(
     {
       length: Math.max(0, distance(start, end) + 1),
@@ -394,23 +374,26 @@ export function statsView(journal, view) {
     : [];
   return (
     '<div class="page-head"><div><div class="eyebrow">' +
-    e(start + ' — ' + end) +
+    e(start > end ? 'Мої підсумки' : start + ' — ' + end) +
     '</div><h1>Моя динаміка</h1></div></div>' +
-    seg(
+    '<div class="stats-period">' + seg(
       'period',
       [
         ['week', 'Тиждень'],
         ['month', 'Місяць'],
+        ['season', 'Сезон'],
+        ['year', 'Рік'],
         ['custom', 'Період'],
       ],
       view.period,
-    ) +
+    ) + '</div>' +
     (view.period === 'custom'
       ? '<form class="range-form" data-form="range">' +
         field('Від', input('from', start, 'date', 'required')) +
-        field('До', input('to', end, 'date', 'required')) +
+        field('До', input('to', view.to, 'date', 'required')) +
         '<button class="soft">Показати</button></form>'
       : '') +
+    (range ? recapView(journal, range, view.period, today) : '') +
     '<div class="stats-layout"><section class="card padded"><div class="tile-title"><span class="icon-tile">' +
     icon('stats') +
     '</span><h2>Показники</h2></div>' +
@@ -458,6 +441,7 @@ export function statsView(journal, view) {
     '<section class="card padded"><div class="tile-title"><span class="icon-tile">' +
     icon('leaf') +
     '</span><h2>Регулярність</h2></div>' +
+    (range ? '<p class="small-muted">Виконано з усіх запланованих за період, включно з днями без записів.</p>' : '') +
     seg(
       'reg-group',
       [

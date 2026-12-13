@@ -1,4 +1,4 @@
-import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned } from './model.js';
+import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned, canMarkMeal } from './model.js';
 const idOK = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(id) &&
@@ -158,7 +158,9 @@ export function readBackup(source) {
           str(r.created) &&
           str(r.updated),
       );
-      if (r.status !== 'done') requireValid(r.value == null);
+      if (r.unmeasured !== undefined)
+        requireValid(r.unmeasured === true && r.status === 'done' && r.value === null && canMarkMeal(r.snapshot));
+      else if (r.status !== 'done') requireValid(r.value == null);
       else requireValid(validValue(r.snapshot, r.value));
     }
   }
@@ -324,7 +326,7 @@ export function exportCSV(journal) {
         r.snapshot.name,
         r.snapshot.categoryName || r.snapshot.category,
         {
-          done: 'Виконано',
+          done: r.unmeasured ? 'Було без кількості' : 'Виконано',
           skipped: 'Пропущено',
           na: 'Не застосовується',
         }[r.status],

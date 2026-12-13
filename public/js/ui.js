@@ -184,7 +184,7 @@ export const input = (name, val = '', type = 'text', attrs = '') =>
   '<input type="' + type + '" name="' + e(name) + '" value="' + e(val) + '" ' + attrs + '>';
 export function valueForm(journal, day, item) {
   const r = recordAt(journal, day, item.id),
-    val = r?.status === 'done' ? r.value : '';
+    val = r?.status === 'done' ? r.value ?? '' : '';
   const label = 'aria-label="' + e(item.name) + '"';
   let control;
   if (item.type === 'select')
@@ -207,7 +207,7 @@ export function valueForm(journal, day, item) {
         (['number', 'counter'].includes(item.type)
           ? ' min="0" step="' +
             (item.type === 'counter' ? '1' : 'any') +
-            '" inputmode="decimal" placeholder="—"'
+            '" inputmode="decimal" placeholder="—"' + (r?.unmeasured ? ' required' : '')
           : ''),
     );
   if (item.id === 'sleep' && item.type === 'time')
@@ -254,7 +254,9 @@ export function row(journal, day, item) {
   const r = recordAt(journal, day, item.id);
   const skipped = r && r.status !== 'done';
   const hints = [
-    item.dose || (item.target && item.target + ' ' + (item.type === 'check' ? '' : item.unit || '')),
+    r?.unmeasured ? '✓ Було без кількості' :
+      item.dose || (item.target && item.target + ' ' + (item.type === 'check' ? '' : item.unit || '')) ||
+      (item.mealExtra && !r && 'За бажанням'),
     skipped && (r.status === 'na' ? item.naLabel || statusLabel.na : statusLabel.skipped),
   ].filter(Boolean);
   return (

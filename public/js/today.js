@@ -12,6 +12,7 @@ import {
   addMonths,
 } from './model.js';
 import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num } from './ui.js';
+import { invitations } from './recap-data.js';
 function waterCard(journal, day, dayPlan, view) {
   const item = dayPlan.items.find((i) => i.id === 'water');
   if (!item || item.type !== 'number') return '';
@@ -107,7 +108,7 @@ function nowBody(journal, day, dayPlan, view, blocks, active, nowM) {
     'Залишилось ' +
     active.left +
     ' із ' +
-    active.rows.length +
+    active.rows.filter((i) => !i.mealExtra).length +
     '</p></div></div>' +
     '<div class="focus-list">' +
     (visible.length
@@ -213,7 +214,7 @@ function fullBody(journal, day, dayPlan, view, blocks) {
         (i) =>
           view.filter === 'all' ||
           (view.filter === 'left'
-            ? !recordAt(journal, day, i.id)
+            ? !i.mealExtra && !recordAt(journal, day, i.id)
             : view.filter === 'done'
               ? recordAt(journal, day, i.id)?.status === 'done'
               : i.group === view.filter),
@@ -234,7 +235,7 @@ function fullBody(journal, day, dayPlan, view, blocks) {
         'Виконано ' +
         all.filter((i) => recordAt(journal, day, i.id)?.status === 'done').length +
         ' · залишилось ' +
-        all.filter((i) => !recordAt(journal, day, i.id)).length +
+        all.filter((i) => !i.mealExtra && !recordAt(journal, day, i.id)).length +
         '</small></span>' +
         icon('down', 17) +
         '</summary>' +
@@ -308,6 +309,10 @@ export function todayView(journal, view) {
     '</div>' +
     '<aside class="side-col">' +
     waterCard(journal, d, p, view) +
+    (d === now.date ? invitations(journal, d).map(({ period, date, title }) =>
+      '<button class="card recap-link" data-act="recap-open" data-id="' + period + '" data-value="' + date + '">' +
+      icon('sun', 26) + '<span><small>Твої підсумки</small><b>' + e(title) + '</b></span>' +
+      icon('right', 18) + '</button>').join('') : '') +
     rhythm(journal, d, p, blocks, active) +
     (p.items.some((i) => i.id === 'day-note')
       ? '<button class="card note-short" data-act="edit-entry" data-id="day-note"><span class="icon-tile">' +

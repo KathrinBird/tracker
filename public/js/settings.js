@@ -294,6 +294,7 @@ export function itemForm(config, item, courseId = '') {
       field('Початок', input('start', i.start, 'date')) +
       field('Завершення', input('end', i.end, 'date')) +
       '</div>' +
+      '<small>Новий пункт без курсу з’явиться в планах від дати початку, навіть у минулому. Кожне виконання відмічайте окремо.</small>' +
       check('archived', 'Архівувати пункт', i.archived),
   );
 }
@@ -326,7 +327,6 @@ export function itemValues(fields, config, old) {
     throw Error('Вкажіть початок і завершення періоду.');
   if (get('start') && get('end') && get('end') < get('start'))
     throw Error('Завершення має бути після початку.');
-  if (get('group') === 'supplement' && !get('courseId')) throw Error('Для прийому добавки оберіть курс.');
   const options = get('options')
     .split(',')
     .map((v) => v.trim())
@@ -365,7 +365,7 @@ export function courseForm(config, course, day) {
     months: 3,
     doseChanges: [],
   };
-  const items = config.items.filter((i) => i.courseId === k.id);
+  const items = k.id ? config.items.filter((i) => i.courseId === k.id) : [];
   const end = k.end || (k.months && k.start ? shift(addMonths(k.start, k.months), -1) : '');
   const dependencies = config.courses.filter(
     (other) => other.id !== k.id && other.protocolId === config.protocolId,
@@ -406,7 +406,7 @@ export function courseForm(config, course, day) {
           ? check('clarified', 'Підтверджую узгоджений інтервал після TUDCA', k.clarified)
           : '') +
         check('confirmed', 'Підтверджую дату початку та умови курсу', k.confirmed) +
-        (k.id && !k.confirmed && items.length
+        (k.id && items.length && (!k.confirmed || k.start < day)
           ? check('backfill', 'Додати прийоми в минулі плани від дати початку', false)
           : '') +
         check('paused', 'Призупинити курс', k.paused) +

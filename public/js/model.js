@@ -1,6 +1,10 @@
 import { seedConfig } from './seed.js';
 export const SCHEMA = 2;
 export const statuses = ['done', 'skipped', 'na'];
+export const mealIds = ['breakfast', 'lunch', 'dinner'];
+export const canMarkMeal = (item) =>
+  item.group === 'food' && item.type === 'number' && mealIds.includes(item.category);
+export const present = Symbol('meal without quantity');
 export const defaultSettings = {
   zone: 'Europe/Lisbon',
   autoNext: true,
@@ -131,11 +135,13 @@ export function editConfig(journal, day, change) {
   });
   journal.revisions.sort((a, b) => a.effective.localeCompare(b.effective));
 }
-// Extend a first confirmation into historical plans only on an explicit request.
+// Extend a course into historical plans only on an explicit request.
 // Retain each day's other settings and all recorded intake snapshots.
 export function backfillCourse(journal, courseId, today) {
-  const course = revisionAt(journal, today).config.courses.find((item) => item.id === courseId);
-  if (!course?.confirmed || !course.start || course.start >= today) return;
+  const current = revisionAt(journal, today).config;
+  const course = current.courses.find((item) => item.id === courseId);
+  if (!course?.confirmed || course.paused || !course.start || course.start >= today) return;
+  const intakes = current.items.filter((item) => item.courseId === courseId && !item.archived);
   const dates = new Set([
     course.start,
     ...journal.revisions
@@ -145,12 +151,20 @@ export function backfillCourse(journal, courseId, today) {
   for (const day of [...dates].sort()) {
     const historical = revisionAt(journal, day).config;
     const pastCourse = historical.courses.find((item) => item.id === courseId);
-    if (!pastCourse || pastCourse.confirmed) continue;
+    if (course.protocolId && historical.protocolId !== course.protocolId) continue;
+    const missing = intakes.filter((i) => !historical.items.some((old) => old.id === i.id));
+    if (pastCourse?.confirmed && !missing.length) continue;
     editConfig(journal, day, (config) => {
-      Object.assign(
-        config.courses.find((item) => item.id === courseId),
-        structuredClone(course),
-      );
+      if (!pastCourse) config.courses.push(structuredClone(course));
+      else if (!pastCourse.confirmed)
+        Object.assign(config.courses.find((item) => item.id === courseId), structuredClone(course));
+      for (const intake of missing) {
+        if (!config.categories.some((c) => c.id === intake.category)) {
+          const category = current.categories.find((c) => c.id === intake.category);
+          config.categories.push(structuredClone(category));
+        }
+        config.items.push(structuredClone(intake));
+      }
     });
   }
 }
@@ -198,12 +212,49 @@ export function scheduled(journal, item, day) {
   return true;
 }
 export const recordAt = (s, d, id) => s.records[d]?.[id];
+// An explicit start on a new standalone item can precede its creation. Use only
+// its initial definition, never today's whole configuration, for that gap.
+const earlyItems = new WeakMap();
+function datedAdditions(revisions) {
+  const cached = earlyItems.get(revisions);
+  if (cached?.length === revisions.length) return cached.items;
+  const seen = new Set(), items = [];
+  for (const [index, { effective, config }] of revisions.entries()) {
+    if (revisions[index + 1]?.effective === effective) continue;
+    for (const item of config.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (item.courseId || !item.start || item.start >= effective) continue;
+      const categoryName = config.categories.find((c) => c.id === item.category)?.name;
+      items.push({ effective, item: { ...item, categoryName } });
+    }
+  }
+  earlyItems.set(revisions, { length: revisions.length, items });
+  return items;
+}
+
+// Optional components are also available for journals created before this feature.
+// They never add required steps or mutate a stored protocol.
+function mealComponents(rows) {
+  for (const category of mealIds) {
+    const food = [...rows.values()].filter((i) => i.category === category && i.group === 'food');
+    if (!food.length) continue;
+    for (const [key, name] of [['fiber', 'Клітковина'], ['carbs', 'Вуглеводи']]) {
+      const id = category + '-' + key;
+      if (rows.has(id) || food.some((i) => i.name.trim().toLowerCase() === name.toLowerCase())) continue;
+      rows.set(id, { id, category, group: 'food', name, type: 'number', unit: 'г', mealExtra: true });
+    }
+  }
+}
 export function plan(journal, day) {
   const rev = revisionAt(journal, day),
     c = rev.config;
   const courses = new Map(c.courses.map((x) => [x.id, x]));
   const rows = new Map();
-  for (const item of c.items) {
+  const additions = datedAdditions(journal.revisions)
+    .filter((x) => day < x.effective && x.item.start <= day)
+    .map((x) => x.item);
+  for (const item of [...c.items, ...additions]) {
     if (item.protocolId && item.protocolId !== c.protocolId) continue;
     if (item.category === 'macros' && !journal.settings.macros) continue;
     if (!scheduled(journal, item, day)) continue;
@@ -223,6 +274,7 @@ export function plan(journal, day) {
         : item,
     );
   }
+  mealComponents(rows);
   for (const [id, category] of Object.entries(journal.dayPlans?.[day]?.moves || {})) {
     if (rows.has(id))
       rows.set(id, {
@@ -264,11 +316,12 @@ export function plan(journal, day) {
   };
 }
 export function writeRecord(journal, day, item, value, status = 'done', eventDate = day) {
+  const unmeasured = value === present;
   if (
     !validDate(day) ||
     !validDate(eventDate) ||
     !statuses.includes(status) ||
-    (value !== null && (status !== 'done' || !validValue(item, value)))
+    (value !== null && (status !== 'done' || !(unmeasured ? canMarkMeal(item) : validValue(item, value))))
   ) {
     throw Error('Значення не відповідає типу поля. Відкрийте пункт ще раз.');
   }
@@ -286,7 +339,7 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
     ...structuredClone(item),
     categoryName:
       rev.config.categories.find((c) => c.id === item.category)?.name ||
-      (item.category === 'alternateSleep' ? 'За годину до сну' : item.category),
+      item.categoryName || (item.category === 'alternateSleep' ? 'За годину до сну' : item.category),
   };
   const local = zoned(journal.settings.zone);
   const eventTime =
@@ -294,7 +347,8 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
   (journal.records[day] ??= {})[item.id] = {
     date: day,
     itemId: item.id,
-    value,
+    value: unmeasured ? null : value,
+    ...(unmeasured ? { unmeasured: true } : {}),
     status,
     snapshot,
     version: previous?.version ?? rev.version,
@@ -356,7 +410,7 @@ export function timeline(journal, day, p = plan(journal, day)) {
         at,
         conflict,
         rows,
-        left: rows.filter((i) => !recordAt(journal, day, i.id)).length,
+        left: rows.filter((i) => !i.mealExtra && !recordAt(journal, day, i.id)).length,
       };
     });
 }
