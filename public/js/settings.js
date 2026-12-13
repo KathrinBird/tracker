@@ -1,4 +1,5 @@
-import { revisionAt, courseStatus, zoned, addMonths, shift, distance, validDate } from './model.js';
+import { revisionAt, courseStatus, doseChange, zoned, addMonths, shift, distance, validDate, formatDate } from './model.js';
+import { magnesiumItems, isMagnesium, isThreonate, isCitrate, readMg, withMg, threonate, threonateServing } from './magnesium.js';
 import { e, icon, opt, button, ib, field, input, formEnd, empty, seg } from './ui.js';
 export const anchors = {
   wake: 'Пробудження',
@@ -94,7 +95,10 @@ export function settingsView(journal, view) {
       }) +
       '</div><p class="muted">' +
       e(c.protocols.find((p) => p.id === c.protocolId)?.note) +
-      '</p><div class="section-title"><h3>Курси та прийоми</h3>' +
+      '</p>' +
+      settingsLink('magnesium', 'Магній', magnesiumItems(c).some(isThreonate)
+        ? 'Порції та сумарна кількість' : 'Додати ' + threonate + ' · налаштувати порції', '', 'pill') +
+      '<div class="section-title"><h3>Курси та прийоми</h3>' +
       button('course-new', 'Додати курс', {
         symbol: 'plus',
       }) +
@@ -217,6 +221,72 @@ export function scheduleForm(journal, day, daily) {
         .join(''),
   );
 }
+export const mgField = (name, value, label = 'Елементарний магній на прийом, мг') =>
+  field(label, input(name, value, 'text', 'inputmode="decimal" placeholder="Невідомо"'));
+
+function portionFields(item) {
+  const suffix = item ? '-' + item.id : '';
+  const portion = item || threonateServing;
+  return '<div class="pair">' +
+    field('Порція', input('dose' + suffix, portion.dose, 'text', 'placeholder="Капсули тощо"')) +
+    mgField('mg' + suffix, portion.magnesiumMg, 'Магній, мг') + '</div>';
+}
+
+function recentDays(today, name) {
+  const recent = Array.from({ length: 7 }, (_, k) => {
+    const date = shift(today, k - 6);
+    const label = formatDate(date, { weekday: 'short', day: 'numeric', month: 'long' });
+    return '<label><input type="checkbox" name="' + e(name) + '" value="' + date + '" aria-label="' + e(label) +
+      '"><span>' + formatDate(date, { weekday: 'short' }) + '<b>' + Number(date.slice(-2)) + '</b></span></label>';
+  }).join('');
+  return '<div class="mg-days">' + recent + '</div>';
+}
+
+export function magnesiumForm(journal, today) {
+  const { config, version } = revisionAt(journal, today);
+  const items = magnesiumItems(config);
+  const existing = items.filter((i) => i.type === 'check').map((item) => {
+    const course = config.courses.find((k) => k.id === item.courseId);
+    if (course && !course.confirmed) return '';
+    const category = config.categories.find((c) => c.id === item.category);
+    return '<div class="mg-portion"><h3>' + e(item.name) + '</h3><small>' + e(category?.name) + '</small>' +
+      (doseChange(course, item, today)
+        ? button('course-edit', 'Змінити дозування за датами', { id: course.id })
+        : portionFields(item) +
+          (isCitrate(item) ? '<div class="mg-citrate"><small>Для етикетки 150 мг на капсулу</small>' +
+            '<div class="inline-actions">' + button('citrate', '1 капсула', { id: item.id, value: '1' }) +
+            button('citrate', '2 капсули', { id: item.id, value: '2' }) + '</div></div>' +
+            '<div><small>Додати прийоми або уточнити кількість у відмічені дні</small>' +
+            recentDays(today, 'taken-' + item.id) + '</div>' : '')) + '</div>';
+  }).join('');
+  const addition = items.some(isThreonate) ? '' :
+    check('add', 'Додати ' + threonate, !existing) +
+    '<fieldset class="editor mg-add"><small>Порція з етикетки Magnesium Advanced. Перевір свої дані.</small>' +
+    portionFields() +
+    field('Коли відмічати', select('category', [
+      ['day', 'Протягом дня · без прив’язки до часу'], ['evening', 'Вечірня рутина'],
+    ], 'day')) +
+    '<div><h3>Уже приймала</h3><p class="muted">Обери лише дні фактичного прийому за останній тиждень.</p>' +
+    recentDays(today, 'taken') + '</div>' +
+    '<div class="pair">' + field('Початок', input('start', today, 'date', 'required')) +
+    field('Частота', select('frequency', [
+      ['daily', 'Щодня'], ['weekdays', 'У вибрані дні тижня'],
+    ], 'daily')) + '</div>' +
+    '<div data-mg-past>' + field('Порція в обрані дні', select('past', [
+      ['', 'Обери кількість'], ['1', '1 капсула · ≈ 48,3 мг'], ['2', '2 капсули · ≈ 96,7 мг'],
+      ['same', 'Як у плані'], ['unknown', 'Кількість невідома'],
+    ], '')) + '</div><small data-mg-schedule></small></fieldset>';
+  return form('magnesium', '',
+    input('version', version, 'hidden') + input('today', today, 'hidden') +
+    '<p class="muted">Вкажи елементарний магній за всю порцію. Якщо кількість невідома, залиш поле «Магній, мг» порожнім. День усе одно зарахується.</p>' +
+    (addition && existing ? '<details><summary>Вставити записи за тиждень</summary>' +
+      '<p class="muted">Один рядок на прийом. Вкажи дату, назву та кількість капсул. Підтримуються L-Threonate (145 мг на 3) та Citrate (150 мг на 1).</p>' +
+      '<textarea aria-label="Записи за тиждень" rows="4" placeholder="РРРР-ММ-ДД Citrate 1" maxlength="700" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>' +
+      button('mg-fill', 'Заповнити форму') + '</details><p hidden class="notice" data-mg-preview></p>' : '') +
+    addition + (existing ? '<p class="small-muted">Порції діють для нових відміток. У вибрані дні можна додати відсутню кількість. Уже відомі значення збережуться.</p>' + existing : ''),
+    'Зберегти');
+}
+
 export function itemForm(config, item, courseId = '') {
   const course = config.courses.find((k) => k.id === (item?.courseId || courseId));
   const i = item || {
@@ -258,6 +328,7 @@ export function itemForm(config, item, courseId = '') {
       '</div>' +
       field('Ціль', input('target', i.target)) +
       field('Дозування', input('dose', i.dose)) +
+      '<div data-item-mg>' + mgField('magnesiumMg', i.magnesiumMg) + '</div>' +
       (i.cycleMin
         ? field('Починаючи з дня циклу', input('intakeCycleMin', i.cycleMin, 'number', 'min="1"'))
         : '') +
@@ -333,8 +404,10 @@ export function itemValues(fields, config, old) {
     .filter(Boolean);
   if (!get('name') || (get('type') === 'select' && !options.length))
     throw Error('Заповніть назву й варіанти для поля вибору.');
+  const magnesiumMg = get('type') === 'check' && isMagnesium({ name: get('name'), group: get('group') })
+    ? readMg(get('magnesiumMg')) : undefined;
   return {
-    ...old,
+    ...withMg(old, magnesiumMg),
     ...(old?.cycleMin
       ? {
           cycleMin: Number(get('intakeCycleMin')) || undefined,
@@ -429,6 +502,7 @@ export function courseForm(config, course, day) {
                   e(items.find((i) => i.id === v.intakeId)?.name || 'Усі прийоми') +
                   '</span><b>' +
                   e(v.dose) +
+                  (v.magnesiumMg ? ' · ' + e(v.magnesiumMg) + ' мг магнію' : '') +
                   '</b></div>',
               )
               .join('') +
@@ -447,7 +521,8 @@ export function courseForm(config, course, day) {
             '<div class="pair">' +
             field('Зміна з дати', input('doseDate', '', 'date')) +
             field('Нове дозування', input('newDose', '', 'text', 'placeholder="Напр. 3 краплі"')) +
-            '</div>'
+            '</div>' +
+            (items.some(isMagnesium) ? mgField('newMg', '', 'Магній у новій порції, мг') : '')
           : ''),
     ) +
     (k.id
@@ -514,17 +589,17 @@ export function applyCourse(fields, config, id) {
   }
   if (k.cycles) k.cycles = Number(get('cycles'));
   if (k.reminderDaysAfter) k.reminderEnabled = fields.has('reminderEnabled');
-  if (get('doseDate') || get('newDose')) {
+  if (get('doseDate') || get('newDose') || get('newMg')) {
     if (!validDate(get('doseDate')) || !get('newDose'))
       throw Error('Для зміни дозування вкажіть дату й дозування.');
     const intakeId = get('intakeId'),
       date = get('doseDate');
     k.doseChanges = k.doseChanges.filter((v) => v.date !== date || v.intakeId !== intakeId);
-    k.doseChanges.push({
+    k.doseChanges.push(withMg({
       date,
       intakeId,
       dose: get('newDose'),
-    });
+    }, readMg(get('newMg'))));
     k.doseChanges.sort((a, b) => a.date.localeCompare(b.date));
   }
   if (old) {

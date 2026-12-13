@@ -1,4 +1,5 @@
 import { recordAt, cycleDay, formatDate, shift } from './model.js';
+import { isMagnesium, recordedMg } from './magnesium.js';
 export const e = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -91,6 +92,12 @@ export const num = (n) =>
   new Intl.NumberFormat('uk-UA', {
     maximumFractionDigits: 1,
   }).format(n);
+export const mgText = (n) => (Math.round(n * 10) / 10 === n ? '' : '≈ ') + num(n) + ' мг';
+export function magnesiumTotal({ count, known, mg }) {
+  if (!count) return 'Ще немає відміток';
+  if (!known) return 'Прийом відмічено · кількість невідома';
+  return mgText(mg) + (known < count ? ' · відомо для ' + known + ' із ' + count + ' прийомів' : '');
+}
 export const dayText = (d) =>
   formatDate(d, {
     weekday: 'long',
@@ -253,10 +260,13 @@ export function valueForm(journal, day, item) {
 export function row(journal, day, item) {
   const r = recordAt(journal, day, item.id);
   const skipped = r && r.status !== 'done';
+  const mg = r ? recordedMg(r) : item.magnesiumMg;
+  const dose = mg && Number(item.dose) === mg ? '' : item.dose;
   const hints = [
     r?.unmeasured ? '✓ Було без кількості' :
-      item.dose || (item.target && item.target + ' ' + (item.type === 'check' ? '' : item.unit || '')) ||
+      dose || (item.target && item.target + ' ' + (item.type === 'check' ? '' : item.unit || '')) ||
       (item.mealExtra && !r && 'За бажанням'),
+    isMagnesium(item) && mg && mgText(mg) + ' магнію',
     skipped && (r.status === 'na' ? item.naLabel || statusLabel.na : statusLabel.skipped),
   ].filter(Boolean);
   return (

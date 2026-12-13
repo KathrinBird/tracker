@@ -14,8 +14,10 @@ import {
   cycleDay,
   timeline,
   canMarkMeal,
+  formatDate,
   present,
 } from './model.js';
+import { isMagnesium, readMg, recordedMg, saveMagnesium, threonateServing, magnesiumDraft } from './magnesium.js';
 import { transact, subscribe, readBackup, exportCSV } from './storage.js';
 import { backupControls } from './backups.js';
 import {
@@ -43,6 +45,8 @@ import {
   itemValues,
   courseForm,
   applyCourse,
+  magnesiumForm,
+  mgField,
 } from './settings.js';
 const app = document.querySelector('#app'),
   nav = document.querySelector('#nav'),
@@ -178,6 +182,83 @@ function show(title, html, d = view.date) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   ruleVisibility();
+  magnesiumFields();
+}
+function magnesiumFields() {
+  const itemField = dialog.querySelector('[data-item-mg]');
+  if (itemField) {
+    const data = new FormData(itemField.closest('form'));
+    itemField.hidden = data.get('type') !== 'check' ||
+      !isMagnesium({ name: data.get('name'), group: data.get('group') });
+  }
+  const section = dialog.querySelector('.mg-add');
+  if (!section) return;
+  const form = section.form;
+  section.disabled = section.hidden = !form.elements.add.checked;
+  if (section.hidden) return;
+  const dates = new FormData(form).getAll('taken').sort();
+  section.querySelector('[data-mg-past]').hidden = !dates.length;
+  const preset = form.elements.dose.value.trim() === threonateServing.dose &&
+    Number(form.elements.mg.value) === threonateServing.magnesiumMg;
+  for (const opt of form.elements.past.options)
+    if (['1', '2'].includes(opt.value)) opt.disabled = !preset;
+  if (form.elements.past.selectedOptions[0]?.disabled) form.elements.past.value = '';
+  const start = form.elements.start;
+  if (dates.length && dates[0] < start.value) start.value = dates[0];
+  const frequency = form.elements.frequency.value === 'daily' ? 'щодня' :
+    dates.map((d) => formatDate(d, { weekday: 'short' })).join(', ') || 'обери дні вище';
+  section.querySelector('[data-mg-schedule]').textContent = 'План · ' + frequency +
+    (dates.length ? '. Відмітки · ' + dates.map((d) => formatDate(d, { day: 'numeric', month: 'long' })).join(', ')
+      : '. Без відміток про прийом.');
+}
+function setCitrate(form, id, n) {
+  form.elements['dose-' + id].value = n === '1' ? '1 капсула' : n + ' капсули';
+  form.elements['mg-' + id].value = Number(n) * 150;
+}
+function fillMagnesium(form) {
+  const source = form.querySelector('textarea');
+  const { citrate, threonate } = magnesiumDraft(source.value, currentDate());
+  const choices = form.querySelectorAll('.mg-citrate');
+  if (citrate && choices.length !== 1)
+    throw Error('Для заповнення потрібен один прийом Magnesium Citrate. Перевірте список пунктів.');
+  const selectDays = (name, dates) => {
+    const boxes = [...form.querySelectorAll('input[type="checkbox"]')].filter((el) => el.name === name);
+    for (const box of boxes) box.checked = dates.includes(box.value);
+    for (const date of dates.filter((d) => !boxes.some((box) => box.value === d))) {
+      const label = document.createElement('label');
+      label.className = 'check-line';
+      label.dataset.extraDay = '';
+      const box = document.createElement('input');
+      Object.assign(box, { type: 'checkbox', name, value: date, checked: true });
+      label.append(box, date);
+      boxes[0].closest('.mg-days').after(label);
+    }
+  };
+  form.querySelectorAll('[data-extra-day]').forEach((el) => el.remove());
+  form.reset();
+  form.elements.add.checked = !!threonate;
+  if (threonate) {
+    selectDays('taken', threonate.dates);
+    form.elements.start.value = threonate.dates[0];
+    form.elements.past.value = threonate.capsules === '3' ? 'same' : threonate.capsules;
+  }
+  if (citrate) {
+    const id = choices[0].querySelector('button').dataset.id;
+    setCitrate(form, id, citrate.capsules);
+    selectDays('taken-' + id, citrate.dates);
+  }
+  source.closest('details').open = false;
+  const preview = form.querySelector('[data-mg-preview]');
+  const summary = [];
+  for (const [product, portion] of [['Magnesium L-Threonate', threonate], ['Magnesium Citrate', citrate]]) {
+    if (!portion) continue;
+    const dates = portion.dates.map((date) => formatDate(date, { day: 'numeric', month: 'short' }));
+    summary.push(product + ' · ' + dates.join(', ') + ' · по ' + portion.capsules + ' капс.');
+  }
+  preview.textContent = summary.join('\n');
+  preview.hidden = false;
+  dialog.querySelector('.error')?.remove();
+  magnesiumFields();
 }
 function ruleVisibility() {
   const kind = dialog.querySelector('select[name="rule"]')?.value;
@@ -262,6 +343,11 @@ function entryEditor(id, day) {
         })
       : '') +
     '</div>';
+  if (r?.status === 'done' && isMagnesium(i) && i.type === 'check') {
+    html += '<form class="editor extra" data-form="entry-mg" data-id="' + e(id) + '">' +
+      input('updated', r.updated, 'hidden') + mgField('mg', recordedMg(r), 'Елементарний магній за цей прийом, мг') +
+      '<button class="soft">Зберегти лише для цього дня</button></form>';
+  }
   if (!r && (i.courseId === 'sbo-probiotic' || i.courseId === 'colostrum-collagen')) {
     const choices =
       i.courseId === 'sbo-probiotic'
@@ -597,6 +683,18 @@ async function action(a, id, v) {
       form.elements.newDose.focus();
       return;
     }
+    case 'mg-fill':
+      fillMagnesium(dialog.querySelector('form[data-form="magnesium"]'));
+      return;
+    case 'citrate': {
+      setCitrate(dialog.querySelector('form[data-form="magnesium"]'), id, v);
+      const preview = dialog.querySelector('[data-mg-preview]');
+      if (preview) preview.hidden = true;
+      return;
+    }
+    case 'magnesium':
+      show('Магній', magnesiumForm(journal, currentDate()));
+      return;
     case 'show-protocol':
       view.settingsTab = 'protocol';
       location.hash = 'settings';
@@ -710,6 +808,9 @@ document.addEventListener(
   true,
 );
 document.addEventListener('input', (ev) => {
+  const preview = ev.target.closest('[data-form="magnesium"]')?.querySelector('[data-mg-preview]');
+  if (preview) preview.hidden = true;
+  if (dialog.contains(ev.target) && ['name', 'dose', 'mg'].includes(ev.target.name)) magnesiumFields();
   const f = ev.target.closest('form[data-form="value"]');
   if (f && !dialog.contains(f)) drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
 });
@@ -721,6 +822,8 @@ document.addEventListener('change', async (ev) => {
       render();
     }
     if (el.name === 'rule') ruleVisibility();
+    if (dialog.contains(el) && ['group', 'type', 'add', 'start', 'taken', 'frequency'].includes(el.name))
+      magnesiumFields();
     if (el.name === 'protocol')
       await configure((c) => {
         c.protocolId = el.value;
@@ -792,6 +895,44 @@ document.addEventListener('submit', async (ev) => {
       view.to = get('to');
       render();
       return;
+    }
+    if (kind === 'entry-mg') {
+      await update((state) => {
+        const r = recordAt(state, d, id);
+        if (r?.status !== 'done' || !isMagnesium(r.snapshot) || r.updated !== get('updated'))
+          throw Error('Запис змінився. Відкрийте його ще раз.');
+        const mg = readMg(get('mg'));
+        if (mg == null) delete r.magnesiumMg;
+        else r.magnesiumMg = mg;
+        r.updated = new Date().toISOString();
+      });
+    }
+    if (kind === 'magnesium') {
+      if (form.querySelector('textarea')?.value.trim())
+        throw Error('Спочатку натисніть «Заповнити форму» й перевірте вибрані дні.');
+      let addition;
+      await update((state) => {
+        addition = saveMagnesium(state, zoned(state.settings.zone).date, data);
+      }, 'protocol');
+      const days = [...data]
+        .filter(([key]) => key === 'taken' || key.startsWith('taken-'))
+        .map(([, day]) => day).sort();
+      if (days.length) {
+        close();
+        selectDate(currentDate());
+        view.period = days[0] < shift(view.date, -6) ? 'custom' : 'week';
+        if (view.period === 'custom') {
+          view.from = days[0];
+          view.to = days.at(-1);
+        }
+        view.metric = 'magnesium';
+        view.regGroup = 'supplement';
+        if (view.tab === 'stats') render();
+        else location.hash = 'stats';
+        notify('Відмітки магнію збережено');
+        return;
+      }
+      if (addition) view.metric = 'magnesium';
     }
     if (kind === 'new-protocol') {
       if (!get('name')) throw Error('Вкажіть назву протоколу.');

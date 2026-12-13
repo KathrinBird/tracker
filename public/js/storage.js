@@ -1,3 +1,4 @@
+import { isMagnesium, recordedMg } from './magnesium.js';
 import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned, canMarkMeal } from './model.js';
 const idOK = (id) =>
   typeof id === 'string' &&
@@ -6,6 +7,7 @@ const idOK = (id) =>
   id !== 'prototype';
 const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const str = (x) => typeof x === 'string';
+const validMg = (v) => v === undefined || (Number.isFinite(v) && v > 0);
 const dayOrEmpty = (x) => !x || validDate(x);
 function requireValid(value) {
   if (!value) throw new Error('Файл містить пошкоджені або неповні дані.');
@@ -21,6 +23,7 @@ function validItem(item) {
   if (
     !idOK(item.id) ||
     !str(item.name) ||
+    !validMg(item.magnesiumMg) ||
     !idOK(item.category) ||
     !['habit', 'food', 'supplement', 'note'].includes(item.group) ||
     !['check', 'number', 'time', 'text', 'counter', 'select'].includes(item.type) ||
@@ -68,7 +71,7 @@ function validateConfig(config) {
       (!k.cycles || (Number.isInteger(k.cycles) && k.cycles > 0)) &&
       Array.isArray(k.doseChanges) &&
       k.doseChanges.every(
-        (v) => obj(v) && validDate(v.date) && str(v.dose) && (!v.intakeId || idOK(v.intakeId)),
+        (v) => obj(v) && validDate(v.date) && str(v.dose) && validMg(v.magnesiumMg) && (!v.intakeId || idOK(v.intakeId)),
       ),
   );
   uniqueList(
@@ -153,6 +156,8 @@ export function readBackup(source) {
           obj(r.snapshot) &&
           r.snapshot.id === id &&
           validItem(r.snapshot) &&
+          validMg(r.magnesiumMg) &&
+          (r.magnesiumMg === undefined || (r.status === 'done' && isMagnesium(r.snapshot))) &&
           validDate(r.eventDate) &&
           Number.isInteger(r.version) &&
           str(r.created) &&
@@ -316,6 +321,7 @@ export function exportCSV(journal) {
       'День циклу',
       'Початок менструації',
       'Нотатка циклу',
+      'Елементарний магній, мг',
     ],
   ];
   const dates = [...new Set([...Object.keys(journal.records), ...Object.keys(journal.cycles)])].sort();
@@ -336,9 +342,10 @@ export function exportCSV(journal) {
         r.eventDate,
         r.actualTime,
         r.version,
+        '', '', '', recordedMg(r),
       ]);
     const c = journal.cycles[d];
-    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note]);
+    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note, '']);
   }
   return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }

@@ -246,6 +246,12 @@ function mealComponents(rows) {
     }
   }
 }
+export function doseChange(course, item, day) {
+  return course?.doseChanges
+    ?.filter((x) => x.date <= day && (!x.intakeId || x.intakeId === item.id))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1);
+}
 export function plan(journal, day) {
   const rev = revisionAt(journal, day),
     c = rev.config;
@@ -260,19 +266,14 @@ export function plan(journal, day) {
     if (!scheduled(journal, item, day)) continue;
     const course = courses.get(item.courseId);
     if (courseStatus(journal, course, day, item) !== 'active') continue;
-    const change = course?.doseChanges
-      ?.filter((x) => x.date <= day && (!x.intakeId || x.intakeId === item.id))
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .at(-1);
-    rows.set(
-      item.id,
-      change
-        ? {
-            ...item,
-            dose: change.dose,
-          }
-        : item,
-    );
+    const change = doseChange(course, item, day);
+    if (change) {
+      const adjusted = { ...item, dose: change.dose };
+      // A new portion invalidates the previous elemental amount.
+      if (change.magnesiumMg == null) delete adjusted.magnesiumMg;
+      else adjusted.magnesiumMg = change.magnesiumMg;
+      rows.set(item.id, adjusted);
+    } else rows.set(item.id, item);
   }
   mealComponents(rows);
   for (const [id, category] of Object.entries(journal.dayPlans?.[day]?.moves || {})) {

@@ -1,3 +1,4 @@
+import { magnesiumSummary } from './magnesium.js';
 import { plan, recordAt, weekday, shift, distance, addMonths, monthShift, mins, timeOK, fluid, mealIds } from './model.js';
 
 const isHabit = (item) => item.group === 'habit' && item.type === 'check';
@@ -142,7 +143,7 @@ function collect(journal, start, end) {
   return {
     days: days.length, total, habits, habitCount, nights: sleep.length, sleep, bedtime: meanTime(sleep),
     areas: [...areas.values()].sort(byCount), products: [...products.values()].sort(byCount),
-    drink, drinks, meals, unmeasured,
+    drink, drinks, meals, unmeasured, magnesium: magnesiumSummary(journal, days),
   };
 }
 

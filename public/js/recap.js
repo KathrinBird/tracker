@@ -1,5 +1,5 @@
 import { clock, formatDate } from './model.js';
-import { e, num, icon, ib, button } from './ui.js';
+import { e, num, icon, ib, button, magnesiumTotal } from './ui.js';
 import { recapData } from './recap-data.js';
 
 const plural = new Intl.PluralRules('uk');
@@ -67,6 +67,10 @@ function stories(data, period) {
   const type = character(now);
   if (type && now.habitCount >= 3)
     add(period === 'year' ? 'Твій тип року' : 'Твій стиль', type[0], type[1], 'petal');
+  const mg = now.magnesium;
+  if (mg.days) add('Магній разом', days(mg.days) + ' з магнієм',
+    (mg.known ? 'Елементарний магній · ' + magnesiumTotal(mg) + '. ' : '') +
+    'Кожен день із відміткою рахуємо один раз, навіть коли форм магнію кілька.', 'wave');
   const product = now.products.find((p) => /magnesium|магні/i.test(p.name) && p.weighed) ||
     now.products.find((p) => p.weighed) || now.products[0];
   if (product) add('Добавки у цифрах', product.weighed ? weight(product.grams) :
@@ -128,6 +132,8 @@ function comparisons({ now, habits }) {
     <div class="comparison-scroll" tabindex="0"><table><thead><tr><th>Звичка</th><th>Раніше</th><th>Зараз</th><th>Серія</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${areas ? '<h3>Відмітки за блоками дня</h3>' + areas : ''}</details>` : '') +
     (supplements ? `<details class="recap-details card"><summary>Добавки за період</summary>
+      ${now.magnesium.days ? '<div class="fact"><span>Магній · усі форми · ' + days(now.magnesium.days) +
+        '</span><b>' + magnesiumTotal(now.magnesium) + '</b></div>' : ''}
       <p>У дужках — скільки прийомів містять точну масу. Сумуємо тільки явні дози в г, мг або мкг. Капсули не переводимо в грами.</p>${supplements}</details>` : '');
 }
 

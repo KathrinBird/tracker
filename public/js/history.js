@@ -1,5 +1,6 @@
 import { regularity, recapRange, bedtimeMinutes } from './recap-data.js';
 import { recapView } from './recap.js';
+import { magnesiumDay, magnesiumSummary } from './magnesium.js';
 export { regularity };
 import {
   plan,
@@ -29,6 +30,7 @@ import {
   input,
   empty,
   num,
+  magnesiumTotal,
   dayText,
   titleCase,
   statusLabel,
@@ -238,6 +240,7 @@ export function calendarView(journal, view) {
 }
 export const metrics = {
   water: ['Вода й рідина', 'мл', 'drop'],
+  magnesium: ['Магній · усі форми', 'мг', 'pill'],
   grain: ['Крупа в сухому вигляді', 'г', 'food'],
   wake: ['Пробудження', '', 'sunrise'],
   sleep: ['Засинання', '', 'moon'],
@@ -250,6 +253,10 @@ export const metrics = {
   carbs: ['Вуглеводи', 'г', 'stats'],
 };
 export function metricValue(journal, day, id) {
+  if (id === 'magnesium') {
+    const { count, known, mg } = magnesiumDay(journal, day);
+    return known === count ? mg : null;
+  }
   if (id === 'water') return fluid(journal, day);
   if (id === 'sleep') return bedtimeMinutes(recordAt(journal, day, id));
   if (id === 'grain') {
@@ -337,6 +344,18 @@ function graph(values, dates, formatValue, targetRange) {
     '</text></svg>'
   );
 }
+function magnesiumStats(journal, dates, summary, v) {
+  return '<div class="stat-number">' + summary.days + ' <small>із ' + dates.length + ' днів</small></div>' +
+    '<p class="muted">Дні з магнієм · усі форми разом</p>' +
+    (summary.known ? '<p class="target-line">Елементарний магній · ' + magnesiumTotal(summary) + '</p>' : '') +
+    (v.n ? graph(v.values, dates, num, []) +
+      '<p class="small-muted">Сума в мг за дні, коли кількість вказано для кожного відміченого прийому.</p>' : '') +
+    (summary.days ? '<details><summary>Значення за датами</summary>' + dates.map((day) => {
+      const daily = magnesiumDay(journal, day);
+      return daily.count ? '<div class="fact"><span>' + day + '</span><b>' + magnesiumTotal(daily) + '</b></div>' : '';
+    }).join('') + '</details>' : '') +
+    button('magnesium', 'Налаштувати магній', { cls: 'text-btn', symbol: 'pen' });
+}
 export function statsView(journal, view) {
   const today = zoned(journal.settings.zone).date;
   const range = ['season', 'year', 'custom'].includes(view.period)
@@ -358,6 +377,7 @@ export function statsView(journal, view) {
     v = metricSummary(journal, dates, metric);
   const fmt = (n) => (!unit ? clock(Math.round(n)) : num(n));
   const regs = regularity(journal, dates).filter((v) => v.item.group === view.regGroup);
+  const mg = magnesiumSummary(journal, dates);
   const conf = revisionAt(journal, end).config,
     item = conf.items.find((i) => i.id === metric);
   let target = item?.target || '';
@@ -401,7 +421,7 @@ export function statsView(journal, view) {
       'Показник',
       '<select name="metric">' + available.map((k) => opt(k, metrics[k][0], metric)).join('') + '</select>',
     ) +
-    '<div class="stat-number">' +
+    (metric === 'magnesium' ? magnesiumStats(journal, dates, mg, v) : '<div class="stat-number">' +
     (v.mean == null ? '—' : fmt(v.mean)) +
     ' <small>' +
     unit +
@@ -436,7 +456,7 @@ export function statsView(journal, view) {
           )
           .join('') +
         '</details>'
-      : '') +
+      : '')) +
     '</section>' +
     '<section class="card padded"><div class="tile-title"><span class="icon-tile">' +
     icon('leaf') +
@@ -450,6 +470,9 @@ export function statsView(journal, view) {
       ],
       view.regGroup,
     ) +
+    (view.regGroup === 'supplement' && mg.days
+      ? '<div class="reg"><div><span>Дні з магнієм · усі форми</span><b>' + mg.days + ' / ' + dates.length +
+        '</b></div><small>' + magnesiumTotal(mg) + '</small></div>' : '') +
     (regs
       .map(
         ({ item, count, expected }) =>

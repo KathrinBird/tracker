@@ -11,7 +11,8 @@ import {
   shift,
   addMonths,
 } from './model.js';
-import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num } from './ui.js';
+import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num, magnesiumTotal } from './ui.js';
+import { isMagnesium, magnesiumDay } from './magnesium.js';
 import { invitations } from './recap-data.js';
 function waterCard(journal, day, dayPlan, view) {
   const item = dayPlan.items.find((i) => i.id === 'water');
@@ -247,6 +248,15 @@ function fullBody(journal, day, dayPlan, view, blocks) {
     .join('');
   return filters + (sections || empty('За цим фільтром пунктів немає.'));
 }
+function magnesiumCard(journal, day, p, mode) {
+  const items = p.items.filter(isMagnesium);
+  if (!items.length) return '';
+  const untimed = mode === 'now' ? items.filter((i) => i.category === 'day') : [];
+  return '<section class="card mg-card"><div class="tile-title"><span class="icon-tile">' +
+    icon('pill') + '</span><div><h3>Магній за день</h3><small>' + magnesiumTotal(magnesiumDay(journal, day)) +
+    '</small></div>' + ib('magnesium', '', 'pen', 'Налаштувати магній') + '</div>' +
+    untimed.map((i) => row(journal, day, i)).join('') + '</section>';
+}
 export function todayView(journal, view) {
   const d = view.date,
     p = plan(journal, d),
@@ -292,6 +302,7 @@ export function todayView(journal, view) {
       : '') +
     '</div>' +
     reminders.map(() => '<p class="notice">Запланований аналіз гомоцистеїну · MethylGuard</p>').join('') +
+    magnesiumCard(journal, d, p, view.mode) +
     (view.mode === 'now'
       ? nowBody(journal, d, p, view, blocks, active, nowM)
       : fullBody(journal, d, p, view, blocks)) +
