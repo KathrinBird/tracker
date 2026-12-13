@@ -102,6 +102,13 @@ try {
   await modal().locator('[name="start"]').fill('2026-12-11');
   await modal().locator('[name="confirmed"]').check();
   await editorSave();
+  assert.ok(await page.evaluate(async () => {
+    const { snapshots, readSnapshot } = await import('/js/storage.js');
+    const copy = (await snapshots()).find((x) => x.kind === 'protocol');
+    const previous = await readSnapshot(copy.id);
+    const course = previous.revisions.at(-1).config.courses.find((x) => x.id === 'omega-3');
+    return !course.confirmed && previous.records['2026-12-11'].water.value === 150;
+  }));
   await navTo('today');
   await act('block', 'breakfast').click();
   await row('breakfast-omega-3').waitFor();
@@ -194,6 +201,8 @@ try {
   const sleep = row('sleep');
   await sleep.locator('input').fill('00:32');
   await sleep.locator('select').selectOption('2026-12-12');
+  // Keep the save button above the fixed mobile navigation before clicking.
+  await sleep.evaluate((row) => row.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await sleep.locator('.save-value').click();
   await waitGone(sleep);
   await page.screenshot({ path: path.join(profile, 'phone.png'), fullPage: true });

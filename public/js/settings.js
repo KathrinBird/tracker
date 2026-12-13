@@ -169,11 +169,13 @@ export function settingsView(journal, view) {
       '<button class="primary">Зберегти налаштування</button></form></section>' +
       '<section class="card padded"><h2>Розклад і дані</h2>' +
       settingsLink('default-schedule', 'Типовий розклад', 'Пробудження, прийоми їжі та сон', '', 'clock') +
+      settingsLink('local-history', 'Копії на пристрої', 'Останні 7 днів і копії перед змінами', '', 'layers') +
+      settingsLink('drive', 'Google Drive', view.driveStatus || 'Шифровані резервні копії', '', 'shield') +
       settingsLink(
         'backup',
         'Зберегти резервну копію',
         journal.settings.lastBackup
-          ? 'Остання копія · ' + journal.settings.lastBackup
+          ? 'Останній експорт JSON · ' + journal.settings.lastBackup
           : 'JSON · конфігурація та вся історія',
         '',
         'save',

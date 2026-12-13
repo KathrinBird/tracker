@@ -1165,6 +1165,27 @@ details summary:hover {
 .settings-body .small-muted {
   margin-top: 16px;
 }
+.copy-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  font-size: 14px;
+}
+.copy-row small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.copy-row button {
+  flex-shrink: 0;
+}
+.dialog-body .editor p {
+  margin: 0;
+  font-size: 14px;
+}
 .form-actions {
   justify-content: flex-end;
   margin-top: 8px;

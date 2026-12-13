@@ -15,6 +15,7 @@ import {
   timeline,
 } from './model.js';
 import { transact, subscribe, readBackup, exportCSV } from './storage.js';
+import { backupControls } from './backups.js';
 import {
   e,
   navHTML,
@@ -186,19 +187,32 @@ function close() {
 }
 dialog.addEventListener('close', () => {
   if (!dialog.open) {
+    for (const password of dialog.querySelectorAll('input[type="password"]')) password.value = '';
     imported = null;
     entryDate = null;
   }
 });
-async function update(change) {
-  journal = await transact(change);
+const backups = backupControls({ view, show, close, notify, confirmRestore });
+async function update(change, before) {
+  journal = await transact(change, { before });
   render();
 }
 async function configure(change) {
   const d = currentDate();
   await update((state) => {
     editConfig(state, d, change);
-  });
+  }, 'protocol');
+}
+function confirmRestore(data, source) {
+  show(
+    'Замінити дані на пристрої?',
+    '<p>Поточну історію й налаштування буде замінено копією ' + e(source) +
+      '.</p><p>Днів із записами · ' + Object.keys(data.records).length +
+      '</p><p class="muted">Перед заміною збережемо поточні дані на цьому пристрої.</p>' +
+      '<div class="form-actions">' + button('close', 'Скасувати', { cls: 'outline' }) +
+      button('restore', 'Замінити та відновити', { cls: 'primary' }) + '</div>',
+  );
+  imported = data;
 }
 function entryEditor(id, day) {
   const i = findItem(day, id);
@@ -431,6 +445,7 @@ function openConfig(kind, id) {
     );
 }
 async function action(a, id, v) {
+  if (a.startsWith('drive') || a.startsWith('local-')) return backups.action(a, id);
   const d = dialog.open && entryDate ? entryDate : view.date;
   switch (a) {
     case 'close':
@@ -618,22 +633,7 @@ async function action(a, id, v) {
           const file = picker.files[0];
           if (!file) return;
           const data = readBackup(JSON.parse(await file.text()));
-          show(
-            'Замінити дані на пристрої?',
-            '<p>Поточну історію й налаштування буде замінено копією з файлу <b>' +
-              e(file.name) +
-              '</b>.</p><p>Днів із записами · ' +
-              Object.keys(data.records).length +
-              '</p><div class="form-actions">' +
-              button('close', 'Скасувати', {
-                cls: 'outline',
-              }) +
-              button('restore', 'Замінити та відновити', {
-                cls: 'primary',
-              }) +
-              '</div>',
-          );
-          imported = data;
+          confirmRestore(data, 'з файлу ' + file.name);
         } catch (err) {
           fail(err);
         }
@@ -644,7 +644,7 @@ async function action(a, id, v) {
     case 'restore':
       if (imported) {
         const data = imported;
-        await update(() => data);
+        await update(() => data, 'restore');
         view.undo = view.waterUndo = null;
         drafts.clear();
         selectDate(currentDate());
@@ -717,6 +717,15 @@ document.addEventListener('submit', async (ev) => {
   if (form.dataset.busy) return;
   form.dataset.busy = '1';
   try {
+    if (kind === 'drive-enable' || kind === 'drive-restore') {
+      form.querySelector('.primary').disabled = true;
+      try {
+        await backups.submit(kind, data, id, () => dialog.open && form.isConnected);
+      } finally {
+        form.querySelector('.primary').disabled = false;
+      }
+      return;
+    }
     if (kind === 'value') {
       const date = form.dataset.date,
         i = findItem(date, id);
@@ -819,7 +828,7 @@ document.addEventListener('submit', async (ev) => {
           courseID = applyCourse(data, config, id);
         });
         if (data.has('backfill')) backfillCourse(state, courseID, today);
-      });
+      }, 'protocol');
       if (!id) {
         openConfig('add-intake', courseID);
         notify('Курс створено. Додайте перший прийом.');
@@ -868,6 +877,7 @@ subscribe(async () => {
 function tick() {
   if (!journal || document.hidden || dialog.open || document.activeElement?.closest('form')) return;
   const today = currentDate();
+  if (actualDate !== today) backups.newDay();
   if (actualDate !== today && view.date === actualDate) selectDate(today);
   actualDate = today;
   if (view.tab === 'today') render();
@@ -885,7 +895,13 @@ async function start() {
     selectDate(actualDate);
     view.to = actualDate;
     view.from = shift(actualDate, -6);
+    const result = new URLSearchParams(location.search).get('drive');
+    if (result) {
+      history.replaceState(null, '', '/#settings');
+      view.settingsTab = 'prefs';
+    }
     route();
+    backups.start(result).catch(fail);
     document.querySelector('#local-status').innerHTML = icon('shield', 15) + 'Локальне збереження';
     if ('serviceWorker' in navigator) {
       try {

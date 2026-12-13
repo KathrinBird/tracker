@@ -1,4 +1,4 @@
-import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue } from './model.js';
+import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned } from './model.js';
 const idOK = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(id) &&
@@ -194,6 +194,58 @@ function openDB() {
     });
   return connection;
 }
+// Separate keys in the existing store keep snapshots and device credentials out of exports.
+async function auxiliary(mode, run) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('journal', mode);
+    const request = run(tx.objectStore('journal'));
+    tx.oncomplete = () => resolve(request?.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+const readKey = (key) => auxiliary('readonly', (store) => store.get(key));
+export const driveSettings = () => readKey('drive');
+export const saveDriveSettings = (value) =>
+  auxiliary('readwrite', (store) => value ? store.put(value, 'drive') : store.delete('drive'));
+export async function snapshots() {
+  return (await readKey('copies')) || [];
+}
+export async function readSnapshot(id) {
+  if (!id.startsWith('copy:')) throw Error('Невідома копія.');
+  return readBackup(await readKey(id));
+}
+export function snapshotIndex(index, item) {
+  const same = index.filter((x) => x.kind === item.kind && x.id !== item.id);
+  const expired = same.slice(item.kind === 'daily' ? 6 : 2);
+  return {
+    keep: [item, ...index.filter((x) => x.id !== item.id && !expired.includes(x))],
+    expired,
+  };
+}
+function takeSnapshot(store, state, kind) {
+  const now = new Date();
+  const date = zoned(state.settings.zone, now).date;
+  const id = 'copy:' + (kind === 'daily' ? date : crypto.randomUUID());
+  const item = { id, kind, date, created: now.toISOString(), days: Object.keys(state.records).length };
+  // put() clones the journal synchronously, before any edits in this transaction.
+  store.put(state, id);
+  const req = store.get('copies');
+  req.onsuccess = () => {
+    const { keep, expired } = snapshotIndex(req.result || [], item);
+    for (const old of expired) store.delete(old.id);
+    store.put(keep, 'copies');
+  };
+}
+export function dailySnapshot() {
+  return auxiliary('readwrite', (store) => {
+    // Read within the transaction, so a stale tab cannot overwrite a newer copy.
+    const req = store.get('state');
+    req.onsuccess = () => {
+      if (req.result) takeSnapshot(store, req.result, 'daily');
+    };
+  });
+}
 let pendingWrites = 0;
 function guardPendingWrite(event) {
   event.preventDefault();
@@ -209,7 +261,7 @@ export async function transact(change, options) {
   }
 }
 // Read-modify-write inside one IndexedDB transaction serializes changes across tabs.
-async function runTransaction(change, { validate = false } = {}) {
+async function runTransaction(change, { validate = false, before = null } = {}) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('journal', 'readwrite', { durability: 'strict' });
@@ -220,6 +272,7 @@ async function runTransaction(change, { validate = false } = {}) {
       try {
         next = req.result ?? initialState();
         if (validate || next.schema !== SCHEMA) next = readBackup(next);
+        if (before && change) takeSnapshot(store, next, before);
         if (change) next = change(next) ?? next;
         if (change || !req.result || req.result.schema !== SCHEMA) store.put(next, 'state');
       } catch (e) {
@@ -228,11 +281,16 @@ async function runTransaction(change, { validate = false } = {}) {
       }
     };
     tx.oncomplete = () => {
-      if (change) channel?.postMessage('changed');
+      if (change) {
+        channel?.postMessage('changed');
+        window.dispatchEvent(new Event('journal-changed'));
+      }
       resolve(next);
     };
-    tx.onabort = tx.onerror = () =>
-      reject(failure || tx.error || new Error('Не вдалося зберегти зміни на пристрої.'));
+    tx.onabort = () =>
+      reject(failure || (before
+        ? new Error('Не вдалося створити захисну копію. Зміни не внесено. Перевірте вільне місце.')
+        : tx.error || new Error('Не вдалося зберегти зміни на пристрої.')));
   });
 }
 const cell = (value) => {
