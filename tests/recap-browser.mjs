@@ -65,12 +65,27 @@ try {
   const grain = page.locator('[data-row="breakfast-grain"]');
   await grain.getByLabel('Готові').check();
   assert.equal(await grain.locator('.dry-target').isVisible(), false);
-  await act('entry-menu', 'breakfast-grain').click();
+  await grain.locator('[name="value"]').fill('84');
+  await grain.locator('.iconbtn[data-act="entry-menu"]').click();
   assert.ok(await dialog.getByLabel('Готові').isChecked());
+  assert.equal(await field('value').inputValue(), '84');
+  const result = dialog.locator('.grain-result');
+  await field('grainName').fill('Нова крупа');
+  assert.match(await result.innerText(), /без перерахунку/);
+  await dialog.locator('.grain-reference summary').click();
+  await dialog.locator('.grain-reference').getByText('Бурий рис').click();
+  assert.match(await result.innerText(), /≈ 28 г/);
+  await dialog.getByText('Кіноа триколірна', { exact: true }).click();
+  assert.match(await result.innerText(), /≈ 30 г/);
+  await field('grainName').fill('кіноа трьохкольорова');
+  assert.match(await result.innerText(), /28–34 г/);
+  await screenshot('grain-editor');
   await act('meal-present').click();
   await grain.filter({ hasText: 'Було без кількості' }).waitFor();
+  assert.equal(await grain.locator('.grain-caption').innerText(), 'кіноа трьохкольорова');
   assert.ok(await grain.getByLabel('Готові').isChecked());
   await grain.locator('input[name="value"]').fill('160');
+  assert.match(await grain.locator('.grain-caption').innerText(), /≈ 57 г/);
   await grain.locator('.save-value').click();
   await grain.filter({ hasText: 'Було без кількості' }).waitFor({ state: 'hidden' });
   assert.ok(await grain.getByLabel('Готові').isChecked());
@@ -78,7 +93,10 @@ try {
   await page.setViewportSize({ width: 320, height: 720 });
   assert.ok(await grain.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await act('entry-menu', 'breakfast-grain').click();
+  assert.equal(await field('grainName').inputValue(), 'кіноа трьохкольорова');
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await dialog.getByLabel('Сухі').check();
+  assert.equal(await result.innerText(), '');
   assert.ok(await dialog.locator('.dry-target').isVisible());
   await field('value').fill('55');
   await dialog.locator('.save-value').click();
@@ -103,7 +121,8 @@ try {
       const mg = Object.values(first).find((r) => r.snapshot.name === 'Magnesium Citrate');
       if (!s.records['2026-12-13'][mg.itemId] || !first['breakfast-fiber'].unmeasured ||
           first['breakfast-carbs'] || first['breakfast-protein'].value !== 32 ||
-          first['breakfast-grain'].grainBasis !== 'cooked' || first['breakfast-grain'].value !== 160)
+          first['breakfast-grain'].grainBasis !== 'cooked' || first['breakfast-grain'].value !== 160 ||
+          first['breakfast-grain'].grain?.name !== 'кіноа трьохкольорова' || first['breakfast-grain'].grain.factor !== 2.8)
         throw Error('Lost meal data');
       for (const year of [2025, 2026]) {
         for (let i = 0; i < 12; i++) {

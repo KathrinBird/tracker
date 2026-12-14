@@ -1,4 +1,5 @@
 import { isMagnesium, recordedMg } from './magnesium.js';
+import { validGrain, estimateDry } from './grains.js';
 import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned, canMarkMeal, isGrain, grainLabel, itemName } from './model.js';
 const idOK = (id) =>
   typeof id === 'string' &&
@@ -158,6 +159,7 @@ export function readBackup(source) {
           validItem(r.snapshot) &&
           (r.grainBasis === undefined || (isGrain(r.snapshot) && r.status === 'done' &&
             ['dry', 'cooked'].includes(r.grainBasis))) &&
+          (r.grain === undefined || (r.grainBasis && obj(r.grain) && validGrain(r.grain))) &&
           validMg(r.magnesiumMg) &&
           (r.magnesiumMg === undefined || (r.status === 'done' && isMagnesium(r.snapshot))) &&
           validDate(r.eventDate) &&
@@ -325,6 +327,9 @@ export function exportCSV(journal) {
       'Нотатка циклу',
       'Елементарний магній, мг',
       'Стан круп',
+      'Назва крупи',
+      'Коефіцієнт розварювання',
+      'Орієнтовна суха вага, г',
     ],
   ];
   const dates = [...new Set([...Object.keys(journal.records), ...Object.keys(journal.cycles)])].sort();
@@ -347,9 +352,12 @@ export function exportCSV(journal) {
         r.version,
         '', '', '', recordedMg(r),
         isGrain(r.snapshot) && r.status === 'done' ? grainLabel(r) : '',
+        r.grain?.name,
+        r.grainBasis === 'cooked' ? r.grain?.factor : '',
+        estimateDry(r)?.grams,
       ]);
     const c = journal.cycles[d];
-    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note, '', '']);
+    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note, '', '', '', '', '']);
   }
   return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }

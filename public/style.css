@@ -505,6 +505,99 @@ input[type='time'] {
 }
 .grain-value {
   flex: 1;
+  flex-wrap: wrap;
+}
+.grain-name, .grain-result, .grain-reference {
+  flex: 0 0 100%;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grain-name {
+  margin-bottom: 8px;
+}
+.grain-name input {
+  min-height: 42px;
+  padding: 8px 10px;
+}
+.grain-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.grain-option {
+  color: var(--green);
+  background: #f1f4ed;
+  border-radius: 12px;
+  min-height: 34px;
+  padding: 3px 9px;
+}
+.row-controls .grain-result {
+  order: 1;
+}
+.dialog-body .grain-result {
+  display: grid;
+  gap: 2px;
+  background: #f4f7f1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 7px;
+}
+.grain-value .grain-result:empty {
+  display: none;
+}
+.dialog-body .grain-value .save-value {
+  width: 100%;
+  height: 44px;
+  background: var(--green);
+  color: white;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.grain-result strong {
+  color: var(--green);
+  font-size: 18px;
+}
+.grain-caption, .grain-history {
+  overflow-wrap: anywhere;
+  color: var(--green);
+  text-align: left;
+}
+.grain-history {
+  display: block;
+}
+.grain-caption {
+  padding: 5px 0;
+}
+.grain-caption svg {
+  margin-right: 5px;
+}
+.grain-reference summary {
+  padding-block: 9px;
+}
+.grain-reference summary svg:last-child {
+  margin-left: auto;
+}
+.grain-reference[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.grain-reference > div {
+  max-height: 28vh;
+  overflow: auto;
+  margin-block: 6px;
+}
+.grain-reference button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 15px;
+  color: var(--ink);
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.grain-reference b {
+  color: var(--green);
 }
 .grain-picker {
   margin-right: auto;

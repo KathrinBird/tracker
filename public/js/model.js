@@ -1,4 +1,5 @@
 import { seedConfig } from './seed.js';
+import { grainInfo } from './grains.js';
 export const SCHEMA = 2;
 export const statuses = ['done', 'skipped', 'na'];
 export const mealIds = ['breakfast', 'lunch', 'dinner'];
@@ -327,13 +328,14 @@ export function plan(journal, day) {
     categories,
   };
 }
-export function writeRecord(journal, day, item, value, status = 'done', eventDate = day, basis) {
+export function writeRecord(journal, day, item, value, status = 'done', eventDate = day, basis, grainName) {
   const unmeasured = value === present;
   if (
     !validDate(day) ||
     !validDate(eventDate) ||
     !statuses.includes(status) ||
     (basis !== undefined && (!isGrain(item) || !['dry', 'cooked'].includes(basis))) ||
+    (grainName !== undefined && !isGrain(item)) ||
     (value !== null && (status !== 'done' || !(unmeasured ? canMarkMeal(item) : validValue(item, value))))
   ) {
     throw Error('Значення не відповідає типу поля. Відкрийте пункт ще раз.');
@@ -357,11 +359,13 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
   const local = zoned(journal.settings.zone);
   const eventTime =
     item.type === 'time' ? value : previous?.actualTime || (day === local.date ? local.time : null);
+  const grain = isGrain(item) && status === 'done' ? grainInfo(grainName, previous?.grain) : null;
   (journal.records[day] ??= {})[item.id] = {
     date: day,
     itemId: item.id,
     value: unmeasured ? null : value,
     ...(isGrain(item) && status === 'done' ? { grainBasis: basis ?? grainBasis(previous) } : {}),
+    ...(grain ? { grain } : {}),
     ...(unmeasured ? { unmeasured: true } : {}),
     status,
     snapshot,

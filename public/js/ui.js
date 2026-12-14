@@ -1,5 +1,6 @@
 import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis } from './model.js';
 import { isMagnesium, recordedMg } from './magnesium.js';
+import { grainTable, grainInfo, estimateDry } from './grains.js';
 export const e = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -193,6 +194,54 @@ export const field = (label, input) =>
   '<label class="field"><span>' + e(label) + '</span>' + input + '</label>';
 export const input = (name, val = '', type = 'text', attrs = '') =>
   '<input type="' + type + '" name="' + e(name) + '" value="' + e(val) + '" ' + attrs + '>';
+
+function grainNameField(record) {
+  const pick = (name) => button('grain-select', name, { value: name, cls: 'grain-option' });
+  return '<div class="grain-name">' + field('Назва крупи', input('grainName', record?.grain?.name, 'text',
+    'maxlength="80" autocomplete="off" placeholder="Введи або вибери зі списку"')) +
+    '<div class="grain-quick">' + ['Кіноа триколірна', 'Гречка', 'Рис'].map(pick).join('') + '</div></div>';
+}
+
+function grainReference() {
+  const rows = grainTable.map(({ name, factor }) =>
+    '<button type="button" data-act="grain-select" data-value="' + e(name) + '">' +
+    e(name) + '<b>× ' + num(factor) + '</b></button>').join('');
+  return '<details class="grain-reference"><summary>' + icon('book', 17) +
+    'Таблиця розварювання' + icon('down', 16) + '</summary>' +
+    '<p>Торкнися назви, щоб вибрати крупу. Число показує, у скільки разів збільшується вага після варіння на воді.</p>' +
+    '<div>' + rows + '</div><p>Для кіноа використано орієнтир 2,5–3. Інші значення розраховані за вмістом води у крупах за даними USDA SR28.</p></details>';
+}
+
+export function grainCaption(record) {
+  const estimate = estimateDry(record);
+  return (record.grain?.name || '') + (estimate ? ' · ≈ ' + num(estimate.grams) + ' г сухої' : '');
+}
+
+function grainResult(record, inline, id) {
+  const { grain, grainBasis, value } = record;
+  if (inline) {
+    if (!grain && grainBasis !== 'cooked') return '';
+    return button('entry-menu', grain ? grainCaption(record) : 'Вказати крупу', {
+      id, cls: 'grain-caption', symbol: grain ? 'pen' : 'plus',
+    });
+  }
+  if (grainBasis !== 'cooked') return '';
+  if (!grain) return 'Вкажи крупу, щоб дізнатися приблизну суху вагу.';
+  if (!grain.factor) return 'Такої назви в таблиці немає. Можна зберегти запис без перерахунку.';
+  const estimate = estimateDry(record);
+  if (!estimate) return 'Введи готову вагу. Коефіцієнт розварювання × ' + num(grain.factor) + '.';
+  const range = estimate.low < estimate.high ? ' · діапазон ' + num(estimate.low) + '–' + num(estimate.high) + ' г' : '';
+  return '<strong>≈ ' + num(estimate.grams) + ' г сухої крупи</strong>' +
+    '<span>' + num(value) + ' г ÷ ' + num(grain.factor) + range + '</span>' +
+    '<small>Точна вага залежить від кількості води й часу варіння.</small>';
+}
+
+export function refreshGrain(form, record) {
+  const grain = grainInfo(form.elements.grainName?.value, record?.grain);
+  const draft = { grain, grainBasis: form.elements.grainBasis.value, value: form.elements.value.valueAsNumber };
+  form.querySelector('.grain-result').innerHTML = grainResult(draft, !form.elements.grainName, form.dataset.id);
+}
+
 function grainPicker(item, record, inline) {
   const choice = (basis, title) =>
     '<label>' + input('grainBasis', basis, 'radio', grainBasis(record) === basis ? 'checked' : '') +
@@ -209,6 +258,7 @@ function grainPicker(item, record, inline) {
 export function valueForm(journal, day, item, inline = false) {
   const r = recordAt(journal, day, item.id),
     val = r?.status === 'done' ? r.value ?? '' : '';
+  const grain = isGrain(item), grainDialog = grain && !inline;
   const label = 'aria-label="' + e(item.name) + '"';
   let control;
   if (item.type === 'select')
@@ -259,20 +309,20 @@ export function valueForm(journal, day, item, inline = false) {
       });
   return (
     '<form class="value-form ' +
-    (isGrain(item) ? 'grain-value ' : '') +
+    (grain ? 'grain-value ' : '') +
     (item.type === 'text' || item.type === 'counter' || item.id === 'sleep' ? 'wide-input' : '') +
     '" data-form="value" data-id="' +
     e(item.id) +
     '" data-date="' +
     day +
     '">' +
-    (isGrain(item) ? grainPicker(item, r, inline) : '') + control +
+    (grainDialog ? grainNameField(r) : '') + (grain ? grainPicker(item, r, inline) : '') + control +
     (item.unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(item.unit) + '</small>' : '') +
-    '<button class="save-value" aria-label="Зберегти ' +
-    e(item.name) +
-    '" title="Зберегти">' +
-    icon('check', 16) +
-    '</button></form>'
+    (grain ? '<div class="grain-result" aria-live="polite">' +
+      grainResult(r || {}, inline, item.id) + '</div>' + (grainDialog ? grainReference() : '') : '') +
+    '<button class="save-value" aria-label="Зберегти ' + e(item.name) + '" title="Зберегти">' +
+    icon('check', 16) + (grainDialog ? 'Зберегти' : '') + '</button>' +
+    '</form>'
   );
 }
 export function row(journal, day, item) {

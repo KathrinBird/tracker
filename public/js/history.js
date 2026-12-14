@@ -34,6 +34,7 @@ import {
   input,
   empty,
   num,
+  grainCaption,
   magnesiumTotal,
   shortcuts,
   dayText,
@@ -104,6 +105,7 @@ function dayPreview(journal, day) {
           '<div class="fact"><span>' +
           e(itemName(r.snapshot)) +
           (isGrain(r.snapshot) ? ' · ' + grainLabel(r) : '') +
+          (r.grain ? '<small class="grain-history">' + e(grainCaption(r)) + '</small>' : '') +
           '</span><b>' +
           (r.unmeasured ? '✓ Було без кількості' : e(r.value) + ' ' + e(r.snapshot.unit)) +
           '</b></div>',
@@ -200,7 +202,8 @@ export function monthTable(journal, first, group) {
                 cls: 'cell ' + (r?.status === 'done' ? 'recorded' : ''),
                 attrs:
                   'aria-label="' +
-                  e(itemName(i) + (basis ? ' · ' + basis : '') + ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
+                  e(itemName(i) + (basis ? ' · ' + basis : '') + (r?.grain ? ' · ' + grainCaption(r) : '') +
+                    ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
                   '"',
               }) +
               '</td>'

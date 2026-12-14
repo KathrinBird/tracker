@@ -35,6 +35,7 @@ import {
   input,
   formEnd,
   valueForm,
+  refreshGrain,
   dayText,
   statusLabel,
 } from './ui.js';
@@ -146,6 +147,7 @@ function render() {
   for (const f of app.querySelectorAll('form[data-form="value"]')) {
     const draft = drafts.get(f.dataset.date + '/' + f.dataset.id);
     if (draft) for (const [key, val] of draft) if (f.elements[key]) f.elements[key].value = val;
+    if (draft && f.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
     if (
       focusKey &&
       f.dataset.date === focusKey[0] &&
@@ -300,7 +302,7 @@ function entryEditor(id, day) {
   html +=
     '<div class="entry-actions">' +
     (canMarkMeal(i) && !r?.unmeasured
-      ? button('meal-present', 'Було без кількості', { id, cls: 'primary', symbol: 'check' })
+      ? button('meal-present', 'Було без кількості', { id, cls: isGrain(i) ? 'soft' : 'primary', symbol: 'check' })
       : '') +
     button('set-status', 'Пропущено', {
       id,
@@ -360,13 +362,14 @@ function entryEditor(id, day) {
     const draft = drafts.get(day + '/' + id);
     const form = dialog.querySelector('form[data-form="value"]');
     if (draft) for (const [key, val] of draft) form.elements[key].value = val;
+    refreshGrain(form, r);
   }
 }
 async function saveEntry(
   day,
   id,
   getValue,
-  { status = 'done', eventDate = day, water = false, animate = false, grainBasis } = {},
+  { status = 'done', eventDate = day, water = false, animate = false, grainBasis, grainName } = {},
 ) {
   let undo,
     nextItem,
@@ -385,7 +388,7 @@ async function saveEntry(
             cupMl: before?.snapshot.cupMl ?? state.settings.teaMl,
           }
         : i;
-    writeRecord(state, day, snapshot, val, status, eventDate, grainBasis);
+    writeRecord(state, day, snapshot, val, status, eventDate, grainBasis, grainName);
     const after = recordAt(state, day, id);
     undo = {
       date: day,
@@ -575,9 +578,18 @@ async function action(a, id, v) {
         animate: a === 'toggle',
       });
       return;
+    case 'grain-select': {
+      const form = dialog.querySelector('.grain-value');
+      form.elements.grainName.value = v;
+      form.querySelector('.grain-reference').open = false;
+      refreshGrain(form, recordAt(journal, form.dataset.date, form.dataset.id));
+      if (!form.elements.value.value) form.elements.value.focus();
+      return;
+    }
     case 'meal-present':
       await saveEntry(d, id, () => present, {
         grainBasis: dialog.querySelector('[name="grainBasis"]:checked')?.value,
+        grainName: dialog.querySelector('[name="grainName"]')?.value,
       });
       return;
     case 'set-status':
@@ -819,6 +831,7 @@ document.addEventListener('input', (ev) => {
   if (ev.target.matches('.finder input')) filterResults(ev.target);
   if (dialog.contains(ev.target) && ['name', 'dose', 'mg'].includes(ev.target.name)) magnesiumFields();
   const f = ev.target.closest('form[data-form="value"]');
+  if (f?.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
   if (f && !dialog.contains(f)) drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
 });
 document.addEventListener('change', async (ev) => {
@@ -869,10 +882,12 @@ document.addEventListener('submit', async (ev) => {
         value = raw === '' ? null : ['number', 'counter'].includes(i.type) ? Number(raw) : raw;
       if (typeof value === 'number' && (!Number.isFinite(value) || value < 0))
         throw Error('Введіть невід’ємне число.');
+      const grainName = data.has('grainName') ? get('grainName') : undefined;
       await saveEntry(date, id, (before) =>
-        isGrain(i) && before?.unmeasured && value === null ? present : value, {
+        isGrain(i) && (before?.unmeasured || grainName) && value === null ? present : value, {
         eventDate: get('eventDate') || date,
         grainBasis: data.has('grainBasis') ? get('grainBasis') : undefined,
+        grainName,
       });
       return;
     }
