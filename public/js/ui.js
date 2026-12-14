@@ -1,4 +1,4 @@
-import { recordAt, cycleDay, formatDate, shift } from './model.js';
+import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis } from './model.js';
 import { isMagnesium, recordedMg } from './magnesium.js';
 export const e = (v) =>
   String(v ?? '').replace(
@@ -193,7 +193,20 @@ export const field = (label, input) =>
   '<label class="field"><span>' + e(label) + '</span>' + input + '</label>';
 export const input = (name, val = '', type = 'text', attrs = '') =>
   '<input type="' + type + '" name="' + e(name) + '" value="' + e(val) + '" ' + attrs + '>';
-export function valueForm(journal, day, item) {
+function grainPicker(item, record, inline) {
+  const choice = (basis, title) =>
+    '<label>' + input('grainBasis', basis, 'radio', grainBasis(record) === basis ? 'checked' : '') +
+    '<span>' + title + '</span></label>';
+  const hint = record?.unmeasured ? '✓ Було без кількості' :
+    record && record.status !== 'done' ? statusLabel[record.status] : '';
+  return '<div class="grain-picker"><div class="grain-title">' +
+    (inline ? '<span>' + e(item.name) + '</span>' : '') +
+    (item.target ? '<small class="dry-target">' + e(item.target) + ' ' + e(item.unit) + '</small>' : '') +
+    '</div><div class="grain-choice" role="group" aria-label="Стан круп під час зважування">' +
+    choice('dry', 'Сухі') + choice('cooked', 'Готові') + '</div>' +
+    (inline && hint ? '<small>' + e(hint) + '</small>' : '') + '</div>';
+}
+export function valueForm(journal, day, item, inline = false) {
   const r = recordAt(journal, day, item.id),
     val = r?.status === 'done' ? r.value ?? '' : '';
   const label = 'aria-label="' + e(item.name) + '"';
@@ -218,7 +231,7 @@ export function valueForm(journal, day, item) {
         (['number', 'counter'].includes(item.type)
           ? ' min="0" step="' +
             (item.type === 'counter' ? '1' : 'any') +
-            '" inputmode="decimal" placeholder="—"' + (r?.unmeasured ? ' required' : '')
+            '" inputmode="decimal" placeholder="—"' + (r?.unmeasured && !isGrain(item) ? ' required' : '')
           : ''),
     );
   if (item.id === 'sleep' && item.type === 'time')
@@ -246,13 +259,14 @@ export function valueForm(journal, day, item) {
       });
   return (
     '<form class="value-form ' +
+    (isGrain(item) ? 'grain-value ' : '') +
     (item.type === 'text' || item.type === 'counter' || item.id === 'sleep' ? 'wide-input' : '') +
     '" data-form="value" data-id="' +
     e(item.id) +
     '" data-date="' +
     day +
     '">' +
-    control +
+    (isGrain(item) ? grainPicker(item, r, inline) : '') + control +
     (item.unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(item.unit) + '</small>' : '') +
     '<button class="save-value" aria-label="Зберегти ' +
     e(item.name) +
@@ -278,11 +292,11 @@ export function row(journal, day, item) {
     (r?.status === 'done' ? 'done' : '') +
     '" data-row="' +
     e(item.id) +
-    '"><div class="row-label"><span>' +
+    '">' + (isGrain(item) ? '' : '<div class="row-label"><span>' +
     e(item.name) +
     '</span>' +
     (hints.length ? '<small>' + e(hints.join(' · ')) + '</small>' : '') +
-    '</div><div class="row-controls">' +
+    '</div>') + '<div class="row-controls">' +
     (item.type === 'check'
       ? button('toggle', item.name, {
           id: item.id,
@@ -291,7 +305,7 @@ export function row(journal, day, item) {
           only: true,
           attrs: 'role="checkbox" aria-checked="' + (r?.status === 'done') + '"',
         })
-      : valueForm(journal, day, item)) +
+      : valueForm(journal, day, item, true)) +
     ib('entry-menu', item.id, 'more', 'Дії для ' + item.name) +
     '</div></div>'
   );

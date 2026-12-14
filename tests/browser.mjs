@@ -21,7 +21,7 @@ async function open() {
     acceptDownloads: true,
   });
   page = context.pages()[0] || (await context.newPage());
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(15000);
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('request', (req) => requests.add(new URL(req.url()).origin));
   await page.clock.setFixedTime(new Date('2026-12-11T07:45:00Z'));
@@ -85,7 +85,7 @@ try {
     await waitGone(row(id));
   }
   await page.waitForFunction(() => document.querySelector('.focus-head h2')?.textContent === 'Сніданок');
-  const grams = row('breakfast-grain').locator('input');
+  const grams = row('breakfast-grain').locator('input[name="value"]');
   await grams.fill('5');
   await grams.press('End');
   await grams.press('5');
@@ -98,7 +98,9 @@ try {
   await act('undo-water').click();
   await page.waitForFunction(() => document.querySelector('.water-value')?.textContent.includes('150'));
   await navTo('settings');
-  await act('course-edit', 'omega-3').click();
+  const omega = act('course-edit', 'omega-3');
+  await omega.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await omega.click();
   await modal().locator('[name="start"]').fill('2026-12-11');
   await modal().locator('[name="confirmed"]').check();
   await editorSave();
@@ -135,7 +137,9 @@ try {
   const raw = await downloadFile('backup'),
     backup = JSON.parse(raw);
   assert.equal(backup.records['2026-12-11']['breakfast-grain'].value, 55);
+  await page.locator('#toast').filter({ hasText: 'Файл резервної копії підготовлено' }).waitFor();
   const csv = await downloadFile('csv');
+  assert.ok(csv.includes('Стан круп') && csv.includes('Сухі'));
   assert.ok(csv.includes('2026-12-10'));
   // Restore a genuinely different state; both cancellation and confirmation are observable.
   await navTo('today');

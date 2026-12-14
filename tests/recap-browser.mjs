@@ -51,7 +51,8 @@ try {
   assert.equal(await mag.getAttribute('aria-checked'), 'false');
   await mag.click();
   await page.waitForFunction(() => document.querySelector('[aria-label="Magnesium Citrate"]').getAttribute('aria-checked') === 'true');
-  for (const key of ['protein', 'fiber', 'carbs']) {
+  assert.equal(await page.locator('[data-row="breakfast-carbs"]').count(), 0);
+  for (const key of ['protein', 'fiber', 'grain']) {
     await act('entry-menu', 'breakfast-' + key).click();
     await act('meal-present').click();
     await page.locator('[data-row="breakfast-' + key + '"]').filter({ hasText: 'Було без кількості' }).waitFor();
@@ -60,7 +61,33 @@ try {
   await page.locator('[data-fold="cat-breakfast"]').evaluate((el) => el.scrollIntoView());
   await screenshot('meal');
   await act('undo').click();
-  await page.locator('[data-row="breakfast-carbs"].done').waitFor({ state: 'hidden' });
+  await page.locator('[data-row="breakfast-grain"].done').waitFor({ state: 'hidden' });
+  const grain = page.locator('[data-row="breakfast-grain"]');
+  await grain.getByLabel('Готові').check();
+  assert.equal(await grain.locator('.dry-target').isVisible(), false);
+  await act('entry-menu', 'breakfast-grain').click();
+  assert.ok(await dialog.getByLabel('Готові').isChecked());
+  await act('meal-present').click();
+  await grain.filter({ hasText: 'Було без кількості' }).waitFor();
+  assert.ok(await grain.getByLabel('Готові').isChecked());
+  await grain.locator('input[name="value"]').fill('160');
+  await grain.locator('.save-value').click();
+  await grain.filter({ hasText: 'Було без кількості' }).waitFor({ state: 'hidden' });
+  assert.ok(await grain.getByLabel('Готові').isChecked());
+  await screenshot('cooked');
+  await page.setViewportSize({ width: 320, height: 720 });
+  assert.ok(await grain.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await act('entry-menu', 'breakfast-grain').click();
+  await dialog.getByLabel('Сухі').check();
+  assert.ok(await dialog.locator('.dry-target').isVisible());
+  await field('value').fill('55');
+  await dialog.locator('.save-value').click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await grain.getByLabel('Сухі').isChecked());
+  await act('undo').click();
+  await grain.locator('[name="grainBasis"][value="cooked"]:checked').waitFor({ state: 'attached' });
+  assert.equal(await grain.locator('input[name="value"]').inputValue(), '160');
+  await page.setViewportSize({ width: 375, height: 825 });
   const protein = page.locator('[data-row="breakfast-protein"]');
   await protein.locator('input').fill('32');
   await protein.locator('.save-value').click();
@@ -75,7 +102,9 @@ try {
       const first = s.records['2026-12-12'];
       const mg = Object.values(first).find((r) => r.snapshot.name === 'Magnesium Citrate');
       if (!s.records['2026-12-13'][mg.itemId] || !first['breakfast-fiber'].unmeasured ||
-          first['breakfast-carbs'] || first['breakfast-protein'].value !== 32) throw Error('Lost meal data');
+          first['breakfast-carbs'] || first['breakfast-protein'].value !== 32 ||
+          first['breakfast-grain'].grainBasis !== 'cooked' || first['breakfast-grain'].value !== 160)
+        throw Error('Lost meal data');
       for (const year of [2025, 2026]) {
         for (let i = 0; i < 12; i++) {
           const day = shift(year + '-10-01', i);

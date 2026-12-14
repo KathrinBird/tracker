@@ -14,6 +14,8 @@ import {
   cycleDay,
   timeline,
   canMarkMeal,
+  isGrain,
+  isLegacyCarbs,
   formatDate,
   present,
 } from './model.js';
@@ -150,7 +152,7 @@ function render() {
       f.dataset.id === focusKey[1] &&
       f.elements[focusKey[2]]
     ) {
-      const replacement = f.elements[focusKey[2]];
+      const replacement = focusKey[2] === 'grainBasis' ? f.querySelector('[name="grainBasis"]:checked') : f.elements[focusKey[2]];
       replacement.focus({
         preventScroll: true,
       });
@@ -278,7 +280,7 @@ function entryEditor(id, day) {
   const i = findItem(day, id);
   if (!i) throw Error('Цей пункт не заплановано на обрану дату.');
   const r = recordAt(journal, day, id);
-  const target = i.dose || i.target;
+  const target = isGrain(i) ? '' : i.dose || i.target;
   let html =
     '<p class="muted">' +
     e(dayText(day)) +
@@ -316,6 +318,13 @@ function entryEditor(id, day) {
         })
       : '') +
     '</div>';
+  if (isGrain(i)) {
+    const old = recordAt(journal, day, i.category + '-carbs');
+    if (old && isLegacyCarbs(old.snapshot))
+      html += '<p class="muted">Попередній запис «Вуглеводи» · ' +
+        e(old.unmeasured ? 'Було без кількості' : old.status === 'done' ? old.value + ' г' : statusLabel[old.status]) +
+        '. Збережено окремо від ваги круп.</p>';
+  }
   if (r?.status === 'done' && isMagnesium(i) && i.type === 'check') {
     html += '<form class="editor extra" data-form="entry-mg" data-id="' + e(id) + '">' +
       input('updated', r.updated, 'hidden') + mgField('mg', recordedMg(r), 'Елементарний магній за цей прийом, мг') +
@@ -347,12 +356,17 @@ function entryEditor(id, day) {
       '</div>';
   }
   show(i.name, html, day);
+  if (isGrain(i)) {
+    const draft = drafts.get(day + '/' + id);
+    const form = dialog.querySelector('form[data-form="value"]');
+    if (draft) for (const [key, val] of draft) form.elements[key].value = val;
+  }
 }
 async function saveEntry(
   day,
   id,
   getValue,
-  { status = 'done', eventDate = day, water = false, animate = false } = {},
+  { status = 'done', eventDate = day, water = false, animate = false, grainBasis } = {},
 ) {
   let undo,
     nextItem,
@@ -371,7 +385,7 @@ async function saveEntry(
             cupMl: before?.snapshot.cupMl ?? state.settings.teaMl,
           }
         : i;
-    writeRecord(state, day, snapshot, val, status, eventDate);
+    writeRecord(state, day, snapshot, val, status, eventDate, grainBasis);
     const after = recordAt(state, day, id);
     undo = {
       date: day,
@@ -562,7 +576,9 @@ async function action(a, id, v) {
       });
       return;
     case 'meal-present':
-      await saveEntry(d, id, () => present);
+      await saveEntry(d, id, () => present, {
+        grainBasis: dialog.querySelector('[name="grainBasis"]:checked')?.value,
+      });
       return;
     case 'set-status':
       await saveEntry(d, id, () => null, {
@@ -853,8 +869,10 @@ document.addEventListener('submit', async (ev) => {
         value = raw === '' ? null : ['number', 'counter'].includes(i.type) ? Number(raw) : raw;
       if (typeof value === 'number' && (!Number.isFinite(value) || value < 0))
         throw Error('Введіть невід’ємне число.');
-      await saveEntry(date, id, () => value, {
+      await saveEntry(date, id, (before) =>
+        isGrain(i) && before?.unmeasured && value === null ? present : value, {
         eventDate: get('eventDate') || date,
+        grainBasis: data.has('grainBasis') ? get('grainBasis') : undefined,
       });
       return;
     }

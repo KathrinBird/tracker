@@ -499,6 +499,82 @@ input[type='time'] {
 .value-form input[type='number'] {
   width: 66px;
 }
+.row-controls:has(.grain-value) {
+  max-width: 100%;
+  width: 100%;
+}
+.grain-value {
+  flex: 1;
+}
+.grain-picker {
+  margin-right: auto;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.grain-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 15px;
+}
+.grain-title:empty, .grain-picker:has([value="cooked"]:checked) .dry-target {
+  display: none;
+}
+.grain-choice {
+  display: flex;
+  min-width: 108px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eef1eb;
+  gap: 2px;
+}
+.grain-choice label {
+  position: relative;
+  flex: 1;
+}
+.grain-choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.grain-choice span {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  padding: 0 10px;
+  min-height: 34px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.grain-choice input:checked + span {
+  background: var(--green);
+  color: white;
+  font-weight: 600;
+}
+.grain-choice input:focus-visible + span {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+@media (max-width: 375px) {
+  .grain-choice span { padding-inline: 5px; font-size: 12px; }
+}
+@media (max-width: 340px) {
+  .grain-choice { min-width: 90px; }
+}
+.grain-value input[type="number"] {
+  min-width: 62px;
+  padding-inline: 6px;
+  appearance: textfield;
+}
+.grain-value input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
 .value-form input[type='time'] {
   width: 100px;
 }
@@ -1275,8 +1351,10 @@ dialog::backdrop {
 }
 #toast.show {
   opacity: 1;
-  pointer-events: auto;
   transform: translate(-50%, 0);
+}
+#toast.show .toast-action {
+  pointer-events: auto;
 }
 .toast-action {
   color: #e2f2c9;

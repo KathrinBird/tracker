@@ -152,7 +152,7 @@ function meal(category, timeName, timeTarget) {
   }
   return [
     food('time', timeName, 'time', timeTarget),
-    food('grain', 'Крупа в сухому вигляді', 'number', '50–65', 'г'),
+    food('grain', 'Крупи', 'number', '50–65', 'г'),
     food('protein', 'Білок', 'number', '30–35', 'г', { note: 'Кількість білка як макронутрієнта.' }),
     food('vegetables', 'Овочі', 'number', '200–250', 'г'),
     food('fats', 'Якісні жири', 'check'),

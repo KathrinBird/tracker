@@ -16,6 +16,10 @@ import {
   recordAt,
   zoned,
   courseStatus,
+  isGrain,
+  grainBasis,
+  grainLabel,
+  itemName,
   mins,
   clock,
 } from './model.js';
@@ -98,7 +102,8 @@ function dayPreview(journal, day) {
       .map(
         (r) =>
           '<div class="fact"><span>' +
-          e(r.snapshot.name) +
+          e(itemName(r.snapshot)) +
+          (isGrain(r.snapshot) ? ' · ' + grainLabel(r) : '') +
           '</span><b>' +
           (r.unmeasured ? '✓ Було без кількості' : e(r.value) + ' ' + e(r.snapshot.unit)) +
           '</b></div>',
@@ -158,7 +163,7 @@ export function monthTable(journal, first, group) {
     for (const i of rows)
       body +=
         '<tr><th scope="row">' +
-        e(i.name) +
+        e(itemName(i)) +
         '</th>' +
         dates
           .map((d, index) => {
@@ -185,6 +190,8 @@ export function monthTable(journal, first, group) {
               : i.type === 'check'
                 ? '○'
                 : '·';
+            const basis = r?.status === 'done' && isGrain(r.snapshot) ? grainLabel(r) : '';
+            if (basis === 'Готові') txt += ' гот.';
             return (
               '<td>' +
               button('matrix-cell', String(txt), {
@@ -193,7 +200,7 @@ export function monthTable(journal, first, group) {
                 cls: 'cell ' + (r?.status === 'done' ? 'recorded' : ''),
                 attrs:
                   'aria-label="' +
-                  e(i.name + ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
+                  e(itemName(i) + (basis ? ' · ' + basis : '') + ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
                   '"',
               }) +
               '</td>'
@@ -243,7 +250,8 @@ export function calendarView(journal, view) {
 export const metrics = {
   water: ['Вода й рідина', 'мл', 'drop'],
   magnesium: ['Магній · усі форми', 'мг', 'pill'],
-  grain: ['Крупа в сухому вигляді', 'г', 'food'],
+  grain: ['Крупи · сухі', 'г', 'food'],
+  cookedGrain: ['Крупи · готові', 'г', 'food'],
   wake: ['Пробудження', '', 'sunrise'],
   sleep: ['Засинання', '', 'moon'],
   'breakfast-time': ['Час сніданку', '', 'food'],
@@ -261,10 +269,12 @@ export function metricValue(journal, day, id) {
   }
   if (id === 'water') return fluid(journal, day);
   if (id === 'sleep') return bedtimeMinutes(recordAt(journal, day, id));
-  if (id === 'grain') {
+  if (id === 'grain' || id === 'cookedGrain') {
+    const basis = id === 'grain' ? 'dry' : 'cooked';
     const grams = ['breakfast', 'lunch', 'dinner']
-      .map((k) => amount(journal, day, k + '-grain'))
-      .filter((v) => typeof v === 'number');
+      .map((k) => recordAt(journal, day, k + '-grain'))
+      .filter((r) => r?.status === 'done' && isGrain(r.snapshot) && grainBasis(r) === basis && Number.isFinite(r.value))
+      .map((r) => r.value);
     return grams.length ? grams.reduce((a, b) => a + b, 0) : null;
   }
   const val = amount(journal, day, id);
@@ -441,7 +451,8 @@ export function statsView(journal, view) {
         '</p>'
       : '') +
     graph(v.values, dates, fmt, targetRange) +
-    (metric === 'grain' ? '<p class="small-muted">Сума внесених прийомів їжі за день.</p>' : '') +
+    (metric === 'grain' || metric === 'cookedGrain'
+      ? '<p class="small-muted">Сума за день. Сухі й готові крупи рахуємо окремо.</p>' : '') +
     (v.n
       ? '<details><summary>Значення за датами</summary>' +
         dates

@@ -65,7 +65,7 @@ test('Позначка наявності відрізняється від ну
   const left = () => timeline(s, day).find((b) => b.id === 'breakfast').left;
   const before = left();
   add(s, day, 'breakfast-fiber', present);
-  add(s, day, 'breakfast-carbs', present);
+  assert.equal(find(s, day, 'breakfast-carbs'), undefined);
   assert.equal(left(), before);
   add(s, day, 'breakfast-protein', present);
   assert.equal(left(), before - 1);
@@ -73,7 +73,7 @@ test('Позначка наявності відрізняється від ну
   add(s, yesterday, 'dinner-grain', 0);
   assert.equal(amount(s, day, 'breakfast-protein'), null);
   assert.deepEqual(metricSummary(s, [yesterday, day], 'grain'), { values: [0, null], n: 1, mean: 0 });
-  assert.deepEqual(recapData(s, annual).now.meals, { protein: 1, fiber: 1, carbs: 1 });
+  assert.deepEqual(recapData(s, annual).now.meals, { protein: 1, fiber: 1, grain: 1 });
   assert.deepEqual(readBackup(JSON.parse(JSON.stringify(s))), s);
   assert.match(exportCSV(s), /Було без кількості/);
   assert.ok(monthTable(s, '2026-12-01', 'food').includes('>✓</button>'));
@@ -85,8 +85,58 @@ test('Позначка наявності відрізняється від ну
   add(s, day, 'breakfast-protein', 28);
   assert.equal(amount(s, day, 'breakfast-protein'), 28);
   assert.equal(recordAt(s, day, 'breakfast-protein').unmeasured, undefined);
-  add(s, day, 'breakfast-carbs', null);
-  assert.equal(recordAt(s, day, 'breakfast-carbs'), undefined);
+  add(s, day, 'breakfast-fiber', null);
+  assert.equal(recordAt(s, day, 'breakfast-fiber'), undefined);
+});
+
+test('Крупи в трьох прийомах: суха та готова вага окремі, добові вуглеводи незалежні', () => {
+  const s = initialState();
+  for (const meal of ['breakfast', 'lunch', 'dinner']) {
+    assert.equal(find(s, day, meal + '-grain').name, 'Крупи');
+    assert.equal(find(s, day, meal + '-carbs'), undefined);
+    assert.ok(find(s, day, meal + '-fiber'));
+  }
+  add(s, day, 'breakfast-grain', 50);
+  writeRecord(s, day, find(s, day, 'lunch-grain'), 160, 'done', day, 'cooked');
+  add(s, day, 'dinner-grain', 35);
+  add(s, day, 'carbs', 180);
+  const original = structuredClone(recordAt(s, day, 'lunch-grain').snapshot);
+  add(s, day, 'lunch-grain', 170);
+  assert.equal(recordAt(s, day, 'lunch-grain').grainBasis, 'cooked');
+  assert.equal(metricSummary(s, [day], 'grain').mean, 85);
+  assert.equal(metricSummary(s, [day], 'cookedGrain').mean, 170);
+  assert.equal(metricSummary(s, [day], 'carbs').mean, 180);
+  assert.equal(recapData(s, annual).now.meals.grain, 3);
+  assert.match(monthTable(s, day.slice(0, 7) + '-01', 'food'), /170 гот\./);
+  assert.match(exportCSV(s), /"Готові"/);
+  assert.deepEqual(readBackup(JSON.parse(JSON.stringify(s))), s);
+  writeRecord(s, day, find(s, day, 'lunch-grain'), 60, 'done', day, 'dry');
+  assert.deepEqual(recordAt(s, day, 'lunch-grain').snapshot, original);
+  assert.equal(metricSummary(s, [day], 'grain').mean, 145);
+  assert.equal(metricSummary(s, [day], 'cookedGrain').mean, null);
+  assert.throws(() => writeRecord(s, day, find(s, day, 'water'), 100, 'done', day, 'dry'));
+  const bad = structuredClone(s);
+  bad.records[day]['lunch-grain'].grainBasis = 'invalid';
+  assert.throws(() => readBackup(bad));
+});
+
+test('Старі записи круп та вуглеводів залишаються в копії без дублювання рядків і ваги', () => {
+  const s = initialState();
+  const old = s.revisions[0].config.items.find((i) => i.id === 'breakfast-grain');
+  old.name = 'Крупа в сухому вигляді';
+  writeRecord(s, yesterday, old, 60);
+  delete s.records[yesterday][old.id].grainBasis;
+  writeRecord(s, yesterday, { id: 'breakfast-carbs', name: 'Вуглеводи', category: 'breakfast',
+    type: 'number', group: 'food', unit: 'г', mealExtra: true }, 31);
+  const initial = structuredClone(s);
+  const copy = readBackup(s);
+  assert.equal(find(copy, yesterday, old.id).name, 'Крупи');
+  assert.equal(find(copy, yesterday, 'breakfast-carbs'), undefined);
+  assert.equal(metricSummary(copy, [yesterday], 'grain').mean, 60);
+  assert.equal(metricSummary(copy, [yesterday], 'cookedGrain').mean, null);
+  assert.equal(recapData(copy, annual).now.meals.grain, 1);
+  assert.match(exportCSV(copy), /"Вуглеводи".*"31"/);
+  assert.deepEqual(copy, initial);
 });
 
 test('Зима перетинає рік, неповні періоди не включають майбутнє, враховано високосний день', () => {

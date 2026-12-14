@@ -1,4 +1,4 @@
-import { revisionAt, courseStatus, doseChange, zoned, addMonths, shift, distance, validDate, formatDate } from './model.js';
+import { revisionAt, courseStatus, doseChange, zoned, addMonths, shift, distance, validDate, formatDate, itemName } from './model.js';
 import { magnesiumItems, isMagnesium, isThreonate, isCitrate, readMg, withMg, threonate, threonateServing } from './magnesium.js';
 import { e, icon, opt, button, ib, field, input, formEnd, empty, seg, shortcuts } from './ui.js';
 export const anchors = {
@@ -139,7 +139,7 @@ export function settingsView(journal, view) {
               .map((i) =>
                 settingsLink(
                   'item-edit',
-                  i.name,
+                  itemName(i),
                   (i.archived ? 'В архіві · ' : '') + (i.dose || types[i.type]),
                   i.id,
                   i.group === 'supplement' ? 'pill' : 'leaf',
@@ -312,7 +312,7 @@ export function itemForm(config, item, courseId = '') {
   return form(
     'item',
     item?.id || '',
-    field('Назва', input('name', i.name, 'text', 'required maxlength="160"')) +
+    field('Назва', input('name', itemName(i), 'text', 'required maxlength="160"')) +
       field(
         'Категорія',
         select(

@@ -4,6 +4,13 @@ export const statuses = ['done', 'skipped', 'na'];
 export const mealIds = ['breakfast', 'lunch', 'dinner'];
 export const canMarkMeal = (item) =>
   item.group === 'food' && item.type === 'number' && mealIds.includes(item.category);
+export const isGrain = (item) => canMarkMeal(item) && item.id === item.category + '-grain';
+export const isLegacyCarbs = (item) => item.mealExtra === true && canMarkMeal(item) &&
+  item.id === item.category + '-carbs';
+// Before a choice was offered, the field explicitly described dry weight.
+export const grainBasis = (record) => record?.grainBasis ?? 'dry';
+export const grainLabel = (record) => grainBasis(record) === 'cooked' ? 'Готові' : 'Сухі';
+export const itemName = (item) => isGrain(item) && item.name === 'Крупа в сухому вигляді' ? 'Крупи' : item.name;
 export const present = Symbol('meal without quantity');
 export const defaultSettings = {
   zone: 'Europe/Lisbon',
@@ -239,11 +246,9 @@ function mealComponents(rows) {
   for (const category of mealIds) {
     const food = [...rows.values()].filter((i) => i.category === category && i.group === 'food');
     if (!food.length) continue;
-    for (const [key, name] of [['fiber', 'Клітковина'], ['carbs', 'Вуглеводи']]) {
-      const id = category + '-' + key;
-      if (rows.has(id) || food.some((i) => i.name.trim().toLowerCase() === name.toLowerCase())) continue;
-      rows.set(id, { id, category, group: 'food', name, type: 'number', unit: 'г', mealExtra: true });
-    }
+    const id = category + '-fiber';
+    if (rows.has(id) || food.some((i) => i.name.trim().toLowerCase() === 'клітковина')) continue;
+    rows.set(id, { id, category, group: 'food', name: 'Клітковина', type: 'number', unit: 'г', mealExtra: true });
   }
 }
 export function doseChange(course, item, day) {
@@ -284,7 +289,13 @@ export function plan(journal, day) {
       });
   }
   for (const rec of Object.values(journal.records[day] || {})) {
+    // Keep retired optional entries in history and exports, outside the daily checklist.
+    if (isLegacyCarbs(rec.snapshot)) continue;
     if (rec.snapshot.category !== 'macros' || journal.settings.macros) rows.set(rec.itemId, rec.snapshot);
+  }
+  for (const category of mealIds) {
+    const item = rows.get(category + '-grain');
+    if (item && itemName(item) !== item.name) rows.set(item.id, { ...item, name: itemName(item) });
   }
   const categories = [...c.categories];
   if (
@@ -316,12 +327,13 @@ export function plan(journal, day) {
     categories,
   };
 }
-export function writeRecord(journal, day, item, value, status = 'done', eventDate = day) {
+export function writeRecord(journal, day, item, value, status = 'done', eventDate = day, basis) {
   const unmeasured = value === present;
   if (
     !validDate(day) ||
     !validDate(eventDate) ||
     !statuses.includes(status) ||
+    (basis !== undefined && (!isGrain(item) || !['dry', 'cooked'].includes(basis))) ||
     (value !== null && (status !== 'done' || !(unmeasured ? canMarkMeal(item) : validValue(item, value))))
   ) {
     throw Error('Значення не відповідає типу поля. Відкрийте пункт ще раз.');
@@ -349,6 +361,7 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
     date: day,
     itemId: item.id,
     value: unmeasured ? null : value,
+    ...(isGrain(item) && status === 'done' ? { grainBasis: basis ?? grainBasis(previous) } : {}),
     ...(unmeasured ? { unmeasured: true } : {}),
     status,
     snapshot,

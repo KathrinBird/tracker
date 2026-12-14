@@ -79,7 +79,7 @@ function stories(data, period) {
       ' · стільки разів ти відмітила прийом. У записах немає точної маси.'), 'sprout');
   if (now.drink >= 250) add('Якби все налити в чашки…', '≈ ' + num(Math.round(now.drink / 250)),
     `Стільки чашок по 250 мл знадобилося б для всієї води й чаю з твоїх записів. Це ${num(now.drink / 1000)} л за ${days(now.drinks)}!`, 'wave');
-  const food = [['Білок', now.meals.protein], ['Клітковина', now.meals.fiber], ['Вуглеводи', now.meals.carbs]]
+  const food = [['Білок', now.meals.protein], ['Клітковина', now.meals.fiber], ['Крупи', now.meals.grain]]
     .filter(([, count]) => count).sort((a, b) => b[1] - a[1]);
   if (food.length) add('На твоїй тарілці', food[0].join(' · '),
     food.slice(1).map((pair) => pair.join(' · ') + '. ').join('') +

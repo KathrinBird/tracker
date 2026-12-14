@@ -1,5 +1,5 @@
 import { magnesiumSummary } from './magnesium.js';
-import { plan, recordAt, weekday, shift, distance, addMonths, monthShift, mins, timeOK, fluid, mealIds } from './model.js';
+import { plan, recordAt, weekday, shift, distance, addMonths, monthShift, mins, timeOK, fluid, mealIds, isLegacyCarbs } from './model.js';
 
 const isHabit = (item) => item.group === 'habit' && item.type === 'check';
 export function regularity(journal, dates, include = (i) => ['supplement', 'habit'].includes(i.group)) {
@@ -90,7 +90,7 @@ function collect(journal, start, end) {
   const days = Object.keys(journal.records)
     .filter((d) => d >= start && d <= end && Object.keys(journal.records[d]).length).sort();
   const habits = new Map(), areas = new Map(), products = new Map();
-  const meals = { protein: 0, fiber: 0, carbs: 0 };
+  const meals = { protein: 0, fiber: 0, grain: 0 };
   const sleep = [];
   let total = 0, habitCount = 0, drink = 0, drinks = 0, unmeasured = 0;
   for (const day of days) {
@@ -99,6 +99,7 @@ function collect(journal, start, end) {
       drink += volume;
       drinks++;
     }
+    const grains = new Set();
     for (const record of Object.values(journal.records[day])) {
       if (record.status !== 'done') continue;
       total++;
@@ -110,8 +111,11 @@ function collect(journal, start, end) {
       if (item.group === 'supplement') recordIntake(products, record);
       if (item.group === 'food' && mealIds.includes(item.category)) {
         if (record.unmeasured) unmeasured++;
-        for (const key of Object.keys(meals))
-          if (id === item.category + '-' + key && (record.unmeasured || value > 0)) meals[key]++;
+        if (record.unmeasured || value > 0) {
+          if (id === item.category + '-grain' || isLegacyCarbs(item)) grains.add(item.category);
+          for (const key of ['protein', 'fiber'])
+            if (id === item.category + '-' + key) meals[key]++;
+        }
       }
       if (!isHabit(item)) continue;
       const h = habits.get(id) || { id, name: item.name, count: 0, run: 0, best: 0 };
@@ -130,6 +134,7 @@ function collect(journal, start, end) {
       areas.set(item.category, area);
       habitCount++;
     }
+    meals.grain += grains.size;
   }
 
   // A blank diary day is not evidence that the planned habit was skipped.

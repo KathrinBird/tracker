@@ -1,5 +1,5 @@
 import { isMagnesium, recordedMg } from './magnesium.js';
-import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned, canMarkMeal } from './model.js';
+import { initialState, defaultSettings, SCHEMA, validDate, statuses, timeOK, validValue, zoned, canMarkMeal, isGrain, grainLabel, itemName } from './model.js';
 const idOK = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/.test(id) &&
@@ -156,6 +156,8 @@ export function readBackup(source) {
           obj(r.snapshot) &&
           r.snapshot.id === id &&
           validItem(r.snapshot) &&
+          (r.grainBasis === undefined || (isGrain(r.snapshot) && r.status === 'done' &&
+            ['dry', 'cooked'].includes(r.grainBasis))) &&
           validMg(r.magnesiumMg) &&
           (r.magnesiumMg === undefined || (r.status === 'done' && isMagnesium(r.snapshot))) &&
           validDate(r.eventDate) &&
@@ -322,6 +324,7 @@ export function exportCSV(journal) {
       'Початок менструації',
       'Нотатка циклу',
       'Елементарний магній, мг',
+      'Стан круп',
     ],
   ];
   const dates = [...new Set([...Object.keys(journal.records), ...Object.keys(journal.cycles)])].sort();
@@ -329,7 +332,7 @@ export function exportCSV(journal) {
     for (const r of Object.values(journal.records[d] || {}))
       rows.push([
         d,
-        r.snapshot.name,
+        itemName(r.snapshot),
         r.snapshot.categoryName || r.snapshot.category,
         {
           done: r.unmeasured ? 'Було без кількості' : 'Виконано',
@@ -343,9 +346,10 @@ export function exportCSV(journal) {
         r.actualTime,
         r.version,
         '', '', '', recordedMg(r),
+        isGrain(r.snapshot) && r.status === 'done' ? grainLabel(r) : '',
       ]);
     const c = journal.cycles[d];
-    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note, '']);
+    if (c) rows.push([d, 'День циклу', '', '', '', '', '', '', '', '', c.day, c.start ? 'Так' : '', c.note, '', '']);
   }
   return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
