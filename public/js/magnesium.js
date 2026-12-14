@@ -3,6 +3,7 @@ import { editConfig, plan, recordAt, revisionAt, validDate, weekday, writeRecord
 export const threonate = 'Magnesium L-Threonate';
 // Label values for the optional Magnesium Advanced template, per serving.
 export const threonateServing = { dose: '3 капсули', magnesiumMg: 145 };
+export const citrateServing = { dose: '1 капсула', magnesiumMg: 150 };
 export const isMagnesium = (item) =>
   item.group === 'supplement' && /magnesium|магні[йю]|магний|magtein|^mg\b/iu.test(item.name);
 export const isThreonate = (item) =>
@@ -109,13 +110,14 @@ export function saveMagnesium(journal, today, fields) {
     if (item.type !== 'check' || !fields.has('mg-' + item.id)) continue;
     const magnesiumMg = readMg(fields.get('mg-' + item.id));
     const dose = fields.get('dose-' + item.id).trim();
-    if (magnesiumMg !== item.magnesiumMg || dose !== (item.dose || ''))
+    if (!fields.has('history-' + item.id) && (magnesiumMg !== item.magnesiumMg || dose !== (item.dose || '')))
       patches.set(item.id, withMg({ ...item, dose }, magnesiumMg));
+    const sameProduct = isThreonate(item) ? isThreonate : isCitrate;
     for (const date of new Set(fields.getAll('taken-' + item.id))) {
-      if (!validDate(date) || date > today || !isCitrate(item)) throw Error('Перевірте дату прийому.');
+      if (!validDate(date) || date > today || !sameProduct(item)) throw Error('Перевірте дату прийому.');
       const record = recordAt(journal, date, item.id);
       if (record) {
-        if (record.status !== 'done' || !isCitrate(record.snapshot) ||
+        if (record.status !== 'done' || !sameProduct(record.snapshot) ||
             (recordedMg(record) != null && magnesiumMg && recordedMg(record) !== magnesiumMg))
           throw Error('За ' + date + ' є інша відмітка. Перевірте цей день у календарі.');
         if (magnesiumMg && recordedMg(record) == null) annotations.push({ record, magnesiumMg });
@@ -123,13 +125,26 @@ export function saveMagnesium(journal, today, fields) {
         // A newly configured course can be missing from an older plan. Add only
         // the explicitly selected intake, without changing that day's protocol.
         const previous = plan(journal, date).items.find((i) => i.id === item.id);
-        if (previous && (!isCitrate(previous) || previous.type !== 'check'))
+        if (previous && (!sameProduct(previous) || previous.type !== 'check'))
           throw Error('Пункт за ' + date + ' відрізняється. Перевірте цей день у календарі.');
         missing.push({ date, intake: withMg({ ...(previous || item), dose }, magnesiumMg) });
       }
     }
   }
-  let addition;
+  const additions = [];
+  const citrateDates = [...new Set(fields.getAll('add-citrate'))].sort();
+  if (citrateDates.length) {
+    if (items.some(isCitrate) || citrateDates.some((d) => !validDate(d) || d > today) ||
+        !config.categories.some((c) => c.id === 'breakfast'))
+      throw Error('Перевірте дати й налаштування Magnesium Citrate.');
+    const citrate = {
+      id: 'i-' + crypto.randomUUID(), name: 'Magnesium Citrate', group: 'supplement', type: 'check',
+      start: citrateDates[0], category: 'breakfast', rule: { kind: 'dates', dates: citrateDates },
+      dose: fields.get('citrate-dose'), magnesiumMg: readMg(fields.get('citrate-mg')),
+    };
+    additions.push(citrate);
+    for (const date of citrateDates) missing.push({ date, intake: citrate });
+  }
   const dates = [...new Set(fields.getAll('taken'))].sort();
   if (fields.has('add')) {
     if (items.some(isThreonate)) throw Error('Ця форма магнію вже є у списку.');
@@ -144,26 +159,28 @@ export function saveMagnesium(journal, today, fields) {
       rule.days = [...new Set(dates.map(weekday))];
       if (!rule.days.length) throw Error('Оберіть дні, у які вже був прийом, або щоденний план.');
     }
-    addition = withMg({
+    if (fields.get('frequency') === 'dates') {
+      if (!dates.length) throw Error('Оберіть дні прийому.');
+      rule.kind = 'dates';
+      rule.dates = dates;
+    }
+    const addition = withMg({
       id: 'i-' + crypto.randomUUID(), name: threonate, group: 'supplement', type: 'check',
       start, category, rule, dose: fields.get('dose').trim(),
     }, readMg(fields.get('mg')));
+    const past = dates.length ? pastPortion(fields.get('past'), addition) : null;
+    if (rule.kind === 'dates') additions.push(past);
+    else additions.push(addition);
+    for (const date of dates) missing.push({ date, intake: past });
   }
-  const past = addition && dates.length ? pastPortion(fields.get('past'), addition) : null;
-  if (addition || patches.size) editConfig(journal, today, (c) => {
+  if (additions.length || patches.size) editConfig(journal, today, (c) => {
     c.items = c.items.map((item) => patches.get(item.id) ?? item);
-    if (addition) c.items.push(addition);
+    c.items.push(...additions);
   });
   for (const { record, magnesiumMg } of annotations) {
     record.magnesiumMg = magnesiumMg;
     record.updated = new Date().toISOString();
   }
   for (const { date, intake } of missing) writeIntake(journal, date, intake);
-  if (!addition) return;
-  for (const d of dates) {
-    const intake = plan(journal, d).items.find((i) => i.id === addition.id);
-    if (!intake || recordAt(journal, d, intake.id)) throw Error('Перевірте вибрані дні прийому.');
-    writeIntake(journal, d, withMg({ ...intake, dose: past.dose }, past.magnesiumMg));
-  }
-  return addition;
+  return additions.find(isThreonate);
 }

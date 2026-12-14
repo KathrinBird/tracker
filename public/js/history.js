@@ -31,6 +31,7 @@ import {
   empty,
   num,
   magnesiumTotal,
+  shortcuts,
   dayText,
   titleCase,
   statusLabel,
@@ -219,6 +220,7 @@ export function calendarView(journal, view) {
     ib('pick-date', '', 'calendar', 'Обрати дату') +
     ib('month-step', '', 'right', 'Наступний місяць', '1') +
     '</div></div>' +
+    shortcuts() +
     seg(
       'calendar-mode',
       [

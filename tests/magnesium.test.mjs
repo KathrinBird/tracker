@@ -4,12 +4,56 @@ import { initialState, plan, shift, writeRecord, editConfig, revisionAt, recordA
 import { readBackup, exportCSV } from '../public/js/storage.js';
 import { metricSummary, statsView } from '../public/js/history.js';
 import { recapData, recapRange } from '../public/js/recap-data.js';
+import { saveWeek, weekDraft, weekForm } from '../public/js/week.js';
 import {
   isMagnesium, magnesiumDay, magnesiumSummary, magnesiumDraft, saveMagnesium, readMg, threonateServing,
 } from '../public/js/magnesium.js';
 
 const day = '2025-06-22';
 const days = Array.from({ length: 7 }, (_, i) => shift(day, i - 6));
+
+test('Чернетка за тиждень працює до й після створення обох форм і не дублює відмітки', () => {
+  const s = initialState();
+  const source = days[0] + '.0100100.0020002';
+  const draft = weekDraft(source, day);
+  assert.deepEqual(draft.threonate.dates, [days[1], days[4]]);
+  assert.deepEqual(draft.citrate.dates, [days[2], days[6]]);
+  const fields = new URLSearchParams({ today: day, version: 1 });
+  for (const [key, { dates, capsules }] of Object.entries(draft)) {
+    fields.set(key + '-n', capsules);
+    for (const d of dates) fields.append(key, d);
+  }
+  const prior = structuredClone(s);
+  assert.match(weekForm(s, day, day, draft), /Вставити записи за тиждень/);
+  assert.deepEqual(s, prior);
+  saveWeek(s, day, fields);
+  const saved = structuredClone(s);
+  assert.equal(plan(s, shift(day, 1)).items.filter(isMagnesium).length, 0);
+  assert.equal(magnesiumSummary(s, days).mg.toFixed(1), '696.7');
+  assert.match(weekForm(s, day, day, draft), /Вставити записи за тиждень/);
+  fields.set('version', revisionAt(s, day).version);
+  saveWeek(s, day, fields);
+  assert.deepEqual(s, saved);
+  assert.deepEqual(readBackup(JSON.parse(JSON.stringify(s))), s);
+  fields.set('threonate-n', 2);
+  assert.throws(() => saveWeek(s, day, fields), /інша відмітка/);
+  assert.deepEqual(s, saved);
+  for (const value of ['bad', day + '.0444000.0000000', day + '.0000100.0000000',
+    days[0] + '.0000000.0000000', '2025-02-31.1111111.0000000'])
+    assert.throws(() => weekDraft(value, day));
+});
+
+test('Внесення за тиждень не змінює порцію плану без вибору й не дублює старий ID', () => {
+  const s = setup();
+  const fields = new URLSearchParams({ today: day, version: 2, 'citrate-n': 1, citrate: day });
+  saveWeek(s, day, fields);
+  assert.equal(magnesiumDay(s, day).mg, 150);
+  assert.equal(s.revisions.length, 2);
+  assert.equal(find(s, shift(day, 1), citrate.id).magnesiumMg, undefined);
+  writeRecord(s, days[1], { ...citrate, id: 'previous' }, true);
+  fields.set('citrate', days[1]);
+  assert.throws(() => saveWeek(s, day, fields), /інший запис/);
+});
 const find = (s, d, id) => plan(s, d).items.find((i) => i.id === id);
 const citrate = { id: 'my-citrate', name: 'Магній цитрат', type: 'check', category: 'breakfast',
   group: 'supplement', dose: '2 капсули', courseId: 'custom' };

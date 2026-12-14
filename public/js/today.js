@@ -11,7 +11,7 @@ import {
   shift,
   addMonths,
 } from './model.js';
-import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num, magnesiumTotal } from './ui.js';
+import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num, magnesiumTotal, shortcuts } from './ui.js';
 import { isMagnesium, magnesiumDay } from './magnesium.js';
 import { invitations } from './recap-data.js';
 function waterCard(journal, day, dayPlan, view) {
@@ -301,6 +301,7 @@ export function todayView(journal, view) {
         })
       : '') +
     '</div>' +
+    shortcuts() +
     reminders.map(() => '<p class="notice">Запланований аналіз гомоцистеїну · MethylGuard</p>').join('') +
     magnesiumCard(journal, d, p, view.mode) +
     (view.mode === 'now'

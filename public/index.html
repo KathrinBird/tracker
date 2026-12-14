@@ -20,9 +20,12 @@
       <div class="mast-in">
         <a class="brand" href="#today"
           ><img src="/icons/leaf-mark.svg" width="38" height="38" alt="" />My Health Tracker</a
-        ><span class="local" id="local-status">На цьому пристрої</span>
+        ><div class="mast-actions"><span class="local" id="local-status">На цьому пристрої</span>
+          <button type="button" class="outline" id="search" data-act="find">Пошук</button>
+        </div>
       </div>
     </header>
+    <div id="update-notice" hidden role="status"></div>
     <main id="app"><p>Відкриваємо щоденник…</p></main>
     <nav id="nav" aria-label="Головна навігація"></nav>
     <dialog id="dialog" aria-labelledby="dialog-title"></dialog>

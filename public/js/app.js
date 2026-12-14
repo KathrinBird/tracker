@@ -17,7 +17,10 @@ import {
   formatDate,
   present,
 } from './model.js';
-import { isMagnesium, readMg, recordedMg, saveMagnesium, threonateServing, magnesiumDraft } from './magnesium.js';
+import { isMagnesium, readMg, recordedMg, saveMagnesium, threonateServing, citrateServing } from './magnesium.js';
+import { weekDraft, weekForm, refreshWeek, saveWeek } from './week.js';
+import { findForm, filterResults } from './find.js';
+import { watchUpdates, checkForUpdate } from './updates.js';
 import { transact, subscribe, readBackup, exportCSV } from './storage.js';
 import { backupControls } from './backups.js';
 import {
@@ -42,6 +45,7 @@ import {
   scheduleForm,
   categoryForm,
   itemForm,
+  newSupplementForm,
   itemValues,
   courseForm,
   applyCourse,
@@ -165,9 +169,19 @@ function selectDate(day) {
 }
 function route() {
   const tab = location.hash.slice(1);
+  const draft = tab.startsWith('week=') ? tab.slice(5) : '';
+  if (draft) history.replaceState(null, '', location.pathname + '#today');
   view.tab = ['today', 'calendar', 'stats', 'settings'].includes(tab) ? tab : 'today';
   render();
   window.scrollTo(0, 0);
+  if (draft) {
+    try {
+      openWeek(currentDate(), weekDraft(draft, currentDate()), false, true);
+    } catch (error) {
+      openWeek(currentDate());
+      fail(error);
+    }
+  }
 }
 function show(title, html, d = view.date) {
   entryDate = d;
@@ -213,52 +227,11 @@ function magnesiumFields() {
 }
 function setCitrate(form, id, n) {
   form.elements['dose-' + id].value = n === '1' ? '1 капсула' : n + ' капсули';
-  form.elements['mg-' + id].value = Number(n) * 150;
+  form.elements['mg-' + id].value = Number(n) * citrateServing.magnesiumMg;
 }
-function fillMagnesium(form) {
-  const source = form.querySelector('textarea');
-  const { citrate, threonate } = magnesiumDraft(source.value, currentDate());
-  const choices = form.querySelectorAll('.mg-citrate');
-  if (citrate && choices.length !== 1)
-    throw Error('Для заповнення потрібен один прийом Magnesium Citrate. Перевірте список пунктів.');
-  const selectDays = (name, dates) => {
-    const boxes = [...form.querySelectorAll('input[type="checkbox"]')].filter((el) => el.name === name);
-    for (const box of boxes) box.checked = dates.includes(box.value);
-    for (const date of dates.filter((d) => !boxes.some((box) => box.value === d))) {
-      const label = document.createElement('label');
-      label.className = 'check-line';
-      label.dataset.extraDay = '';
-      const box = document.createElement('input');
-      Object.assign(box, { type: 'checkbox', name, value: date, checked: true });
-      label.append(box, date);
-      boxes[0].closest('.mg-days').after(label);
-    }
-  };
-  form.querySelectorAll('[data-extra-day]').forEach((el) => el.remove());
-  form.reset();
-  form.elements.add.checked = !!threonate;
-  if (threonate) {
-    selectDays('taken', threonate.dates);
-    form.elements.start.value = threonate.dates[0];
-    form.elements.past.value = threonate.capsules === '3' ? 'same' : threonate.capsules;
-  }
-  if (citrate) {
-    const id = choices[0].querySelector('button').dataset.id;
-    setCitrate(form, id, citrate.capsules);
-    selectDays('taken-' + id, citrate.dates);
-  }
-  source.closest('details').open = false;
-  const preview = form.querySelector('[data-mg-preview]');
-  const summary = [];
-  for (const [product, portion] of [['Magnesium L-Threonate', threonate], ['Magnesium Citrate', citrate]]) {
-    if (!portion) continue;
-    const dates = portion.dates.map((date) => formatDate(date, { day: 'numeric', month: 'short' }));
-    summary.push(product + ' · ' + dates.join(', ') + ' · по ' + portion.capsules + ' капс.');
-  }
-  preview.textContent = summary.join('\n');
-  preview.hidden = false;
-  dialog.querySelector('.error')?.remove();
-  magnesiumFields();
+function openWeek(end = view.date, draft, paste, fromLink) {
+  show('Магній за тиждень', weekForm(journal, currentDate(), end, draft, paste, fromLink));
+  refreshWeek(dialog.querySelector('[data-form="mg-week"]'));
 }
 function ruleVisibility() {
   const kind = dialog.querySelector('select[name="rule"]')?.value;
@@ -683,13 +656,32 @@ async function action(a, id, v) {
       form.elements.newDose.focus();
       return;
     }
-    case 'mg-fill':
-      fillMagnesium(dialog.querySelector('form[data-form="magnesium"]'));
+    case 'check-update':
+      close();
+      notify(await checkForUpdate());
+      return;
+    case 'find':
+      show('Пошук', findForm(journal, d));
+      dialog.querySelector('input[type="search"]').focus();
+      return;
+    case 'add-product':
+      show('Додати добавку', newSupplementForm(config(), d));
+      return;
+    case 'mg-week':
+    case 'mg-week-paste':
+      openWeek(d, {}, a === 'mg-week-paste');
+      return;
+    case 'week-step':
+      if ((dialog.querySelector('.week-product input[name=threonate]:checked, .week-product input[name=citrate]:checked') ||
+           dialog.querySelector('textarea').value.trim()) &&
+          !confirm('Перейти до іншого тижня без збереження вибраних днів?')) return;
+      openWeek(v);
+      return;
+    case 'week-fill':
+      openWeek(d, weekDraft(dialog.querySelector('textarea').value, currentDate()));
       return;
     case 'citrate': {
       setCitrate(dialog.querySelector('form[data-form="magnesium"]'), id, v);
-      const preview = dialog.querySelector('[data-mg-preview]');
-      if (preview) preview.hidden = true;
       return;
     }
     case 'magnesium':
@@ -808,8 +800,7 @@ document.addEventListener(
   true,
 );
 document.addEventListener('input', (ev) => {
-  const preview = ev.target.closest('[data-form="magnesium"]')?.querySelector('[data-mg-preview]');
-  if (preview) preview.hidden = true;
+  if (ev.target.matches('.finder input')) filterResults(ev.target);
   if (dialog.contains(ev.target) && ['name', 'dose', 'mg'].includes(ev.target.name)) magnesiumFields();
   const f = ev.target.closest('form[data-form="value"]');
   if (f && !dialog.contains(f)) drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
@@ -817,6 +808,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
   try {
+    if (el.closest('[data-form="mg-week"]')) refreshWeek(el.form);
     if (el.name === 'metric') {
       view.metric = el.value;
       render();
@@ -907,16 +899,17 @@ document.addEventListener('submit', async (ev) => {
         r.updated = new Date().toISOString();
       });
     }
-    if (kind === 'magnesium') {
+    if (kind === 'magnesium' || kind === 'mg-week') {
       if (form.querySelector('textarea')?.value.trim())
         throw Error('Спочатку натисніть «Заповнити форму» й перевірте вибрані дні.');
-      let addition;
-      await update((state) => {
-        addition = saveMagnesium(state, zoned(state.settings.zone).date, data);
-      }, 'protocol');
-      const days = [...data]
+      let addition, days = [...data]
         .filter(([key]) => key === 'taken' || key.startsWith('taken-'))
         .map(([, day]) => day).sort();
+      await update((state) => {
+        const today = zoned(state.settings.zone).date;
+        if (kind === 'mg-week') days = saveWeek(state, today, data);
+        else addition = saveMagnesium(state, today, data);
+      }, 'protocol');
       if (days.length) {
         close();
         selectDate(currentDate());
@@ -971,6 +964,35 @@ document.addEventListener('submit', async (ev) => {
         c.categories = c.categories.filter((v) => v.id !== id);
         c.categories.splice(Number(get('position')) - 1, 0, k);
       });
+    if (kind === 'new-supplement') {
+      const start = get('start');
+      const taken = data.has('taken');
+      await update((state) => {
+        const today = zoned(state.settings.zone).date;
+        if (!validDate(start) || (taken && start > today)) throw Error('Перевір дату першого прийому.');
+        let item;
+        editConfig(state, today, (c) => {
+          item = itemValues(data, c);
+          if (!c.categories.some((category) => category.id === item.category))
+            throw Error('Обери доступний блок дня.');
+          if (c.items.some((i) => i.group === 'supplement' && !i.archived &&
+            (!i.protocolId || i.protocolId === c.protocolId) && i.category === item.category &&
+            i.name.trim().toLowerCase() === item.name.toLowerCase()))
+            throw Error('У цьому блоці вже є така добавка. Скористайся пошуком, щоб знайти її.');
+          c.items.push(item);
+        });
+        if (taken) writeRecord(state, start, item, true);
+      }, 'protocol');
+      close();
+      selectDate(start);
+      view.mode = 'all';
+      view.filter = 'supplement';
+      view.expanded.add(get('category'));
+      if (view.tab === 'today') render();
+      else location.hash = 'today';
+      notify(taken ? 'Добавку додано й прийом відмічено' : 'Добавку додано до плану');
+      return;
+    }
     if (kind === 'item')
       await configure((c) => {
         const old = c.items.find((i) => i.id === id),
@@ -1066,11 +1088,13 @@ async function start() {
       view.settingsTab = 'prefs';
     }
     route();
+    document.querySelector('#search').innerHTML = icon('search', 17) + 'Пошук';
     backups.start(result).catch(fail);
     document.querySelector('#local-status').innerHTML = icon('shield', 15) + 'Локальне збереження';
     if ('serviceWorker' in navigator) {
       try {
-        await navigator.serviceWorker.register('/sw.js');
+        const registration = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+        watchUpdates(registration, () => !dialog.open && !drafts.size);
         await navigator.serviceWorker.ready;
         document.querySelector('#local-status').title = 'Щоденник готовий до роботи офлайн';
       } catch {

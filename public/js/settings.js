@@ -1,6 +1,6 @@
 import { revisionAt, courseStatus, doseChange, zoned, addMonths, shift, distance, validDate, formatDate } from './model.js';
 import { magnesiumItems, isMagnesium, isThreonate, isCitrate, readMg, withMg, threonate, threonateServing } from './magnesium.js';
-import { e, icon, opt, button, ib, field, input, formEnd, empty, seg } from './ui.js';
+import { e, icon, opt, button, ib, field, input, formEnd, empty, seg, shortcuts } from './ui.js';
 export const anchors = {
   wake: 'Пробудження',
   breakfast: 'Сніданок',
@@ -57,7 +57,7 @@ export function courseLabel(journal, course, day) {
   if (courseStatus(journal, course, day) !== 'active') return 'Завершено';
   return 'Активний курс';
 }
-function settingsLink(action, title, sub, id = '', sym = 'leaf') {
+export function settingsLink(action, title, sub, id = '', sym = 'leaf') {
   return (
     '<button class="settings-link" data-act="' +
     action +
@@ -172,6 +172,7 @@ export function settingsView(journal, view) {
       check('macros', 'Відображати добові КБЖВ', journal.settings.macros) +
       '<button class="primary">Зберегти налаштування</button></form></section>' +
       '<section class="card padded"><h2>Розклад і дані</h2>' +
+      settingsLink('check-update', 'Перевірити оновлення', 'Оновити застосунок на цьому пристрої', '', 'cycle') +
       settingsLink('default-schedule', 'Типовий розклад', 'Пробудження, прийоми їжі та сон', '', 'clock') +
       settingsLink('local-history', 'Копії на пристрої', 'Останні 7 днів і копії перед змінами', '', 'layers') +
       settingsLink('drive', 'Google Drive', view.driveStatus || 'Шифровані резервні копії', '', 'shield') +
@@ -189,6 +190,7 @@ export function settingsView(journal, view) {
       '<p class="small-muted">Записи зберігаються у цьому браузері. Збережіть JSON окремо, щоб відновити щоденник після очищення даних або на іншому пристрої.</p></section></div>';
   return (
     '<div class="page-head"><div class="eyebrow-wrap"><div class="eyebrow">My Health Tracker</div><h1>Налаштування</h1></div></div>' +
+    shortcuts() +
     seg(
       'settings-tab',
       [
@@ -279,12 +281,21 @@ export function magnesiumForm(journal, today) {
   return form('magnesium', '',
     input('version', version, 'hidden') + input('today', today, 'hidden') +
     '<p class="muted">Вкажи елементарний магній за всю порцію. Якщо кількість невідома, залиш поле «Магній, мг» порожнім. День усе одно зарахується.</p>' +
-    (addition && existing ? '<details><summary>Вставити записи за тиждень</summary>' +
-      '<p class="muted">Один рядок на прийом. Вкажи дату, назву та кількість капсул. Підтримуються L-Threonate (145 мг на 3) та Citrate (150 мг на 1).</p>' +
-      '<textarea aria-label="Записи за тиждень" rows="4" placeholder="РРРР-ММ-ДД Citrate 1" maxlength="700" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>' +
-      button('mg-fill', 'Заповнити форму') + '</details><p hidden class="notice" data-mg-preview></p>' : '') +
+    button('mg-week-paste', 'Вставити записи за тиждень', { symbol: 'calendar' }) +
     addition + (existing ? '<p class="small-muted">Порції діють для нових відміток. У вибрані дні можна додати відсутню кількість. Уже відомі значення збережуться.</p>' + existing : ''),
     'Зберегти');
+}
+
+export function newSupplementForm(config, day) {
+  const categories = config.categories.filter((c) => !['notes', 'macros'].includes(c.id));
+  return form('new-supplement', '',
+    input('group', 'supplement', 'hidden') + input('type', 'check', 'hidden') + input('rule', 'daily', 'hidden') +
+    field('Назва добавки', input('name', '', 'text', 'required maxlength="160" placeholder="Наприклад, Omega-3"')) +
+    field('Порція', input('dose', '', 'text', 'placeholder="За бажанням"')) +
+    '<div data-item-mg>' + mgField('magnesiumMg', '') + '</div>' +
+    field('Коли відмічати', select('category', categories.map((c) => [c.id, c.name]), 'day')) +
+    field('Щодня з дати', input('start', day, 'date', 'required')) +
+    check('taken', 'Одразу відмітити прийом у перший день', false), 'Додати');
 }
 
 export function itemForm(config, item, courseId = '') {

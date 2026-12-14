@@ -1761,7 +1761,7 @@ dialog::backdrop {
   outline: 2px solid var(--green);
   outline-offset: 1px;
 }
-[data-form="magnesium"] textarea {
+.week-paste textarea {
   margin: 10px 0;
   width: 100%;
   font-size: 16px;
@@ -1769,6 +1769,83 @@ dialog::backdrop {
 [data-form="magnesium"] {
   grid-template-columns: minmax(0, 1fr);
 }
-[data-mg-preview] {
-  white-space: pre-line;
+.mast-actions, .shortcuts, .week-range, .week-footer, #update-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mast-actions { gap: 20px; }
+.shortcuts {
+  margin-bottom: 16px;
+  justify-content: flex-start;
+}
+.shortcuts > button { min-height: 44px; }
+.finder input {
+  width: 100%;
+  font-size: 16px;
+  position: sticky;
+  top: 76px;
+  z-index: 1;
+  box-shadow: 0 -12px white, 0 6px white;
+}
+.finder h3 { margin-top: 20px; }
+.finder [data-tags] { display: contents; }
+.week-product {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.week-product legend {
+  padding: 0;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.week-product select {
+  width: 100%;
+  font-size: 16px;
+}
+.week-product .check-line { margin-top: 9px; }
+.week-product input[data-saved] + span::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  background-color: currentColor;
+}
+.week-range button { width: 42px; height: 40px; background: var(--bg); }
+.week-range button:disabled { opacity: .35; }
+[data-form="mg-week"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.week-paste summary { font-size: 14px; }
+.week-footer {
+  position: sticky;
+  padding: 10px 0;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  background: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+.week-footer .primary { min-height: 44px; }
+.week-footer .primary:disabled { opacity: .5; }
+#update-notice {
+  justify-content: center;
+  padding: 8px 14px;
+  background: var(--sage);
+  font-size: 14px;
+}
+@media (max-width: 700px) {
+  .mast-actions .local { display: none; }
+  .mast-actions .outline { padding: 6px 10px; min-height: 36px; }
+  .shortcuts { gap: 6px; margin-bottom: 12px; }
+  .shortcuts > button { flex: 1 1 auto; padding: 7px; gap: 5px; font-size: 13px; }
+  .finder input { top: 67px; }
+  dialog:has(.week-footer) { max-height: 93dvh; }
 }

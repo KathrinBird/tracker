@@ -13,6 +13,7 @@ export const e = (v) =>
       })[ch],
   );
 const paths = {
+  search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   today: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-5"/>',
   calendar:
     '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m4 0h1m-6 3h1"/>',
@@ -88,6 +89,9 @@ export const ib = (a, id, sym, label, value = '') =>
     only: true,
     cls: 'iconbtn',
   });
+export const shortcuts = () =>
+  '<div class="shortcuts">' + button('mg-week', 'Магній за тиждень', { cls: 'soft', symbol: 'calendar' }) +
+    button('add-product', 'Додати добавку', { cls: 'outline', symbol: 'plus' }) + '</div>';
 export const num = (n) =>
   new Intl.NumberFormat('uk-UA', {
     maximumFractionDigits: 1,
