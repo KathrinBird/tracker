@@ -68,7 +68,7 @@ export function weekForm(journal, today, end, draft = {}, paste = false, fromLin
   }).join('');
   return '<form data-form="mg-week" class="editor">' +
     input('version', version, 'hidden') + input('today', today, 'hidden') +
-    (otherProfile ? '<div class="notice">Тут порожній щоденник. Якщо записи є в застосунку на iPhone, відкрий його з іконки й натисни «Магній за тиждень».<label class="check-line">' +
+    (otherProfile ? '<div class="notice">Тут порожній щоденник. Якщо записи є в застосунку на iPhone, відкрий його з іконки й обери «Календар → Магній за тиждень».<label class="check-line">' +
       input('confirmEmpty', 'yes', 'checkbox', 'required') + 'Зберегти саме в цьому порожньому щоденнику</label></div>' : '') +
     '<div class="week-range">' +
     ib('week-step', '', 'left', 'Попередні сім днів', shift(end, -7)) +
