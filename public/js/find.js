@@ -1,6 +1,7 @@
-import { plan, revisionAt, zoned } from './model.js';
+import { isMealProtein, plan, recordAt, revisionAt, zoned } from './model.js';
+import { isMagnesium, isCitrate, isThreonate } from './magnesium.js';
 import { settingsLink } from './settings.js';
-import { dayText, e, empty } from './ui.js';
+import { dayText, e, empty, row } from './ui.js';
 
 const actions = [
   ['mg-week', 'Магній за тиждень', 'Відмітити прийоми за кілька днів', 'calendar', 'магній магнію magnesium citrate threonate добавки'],
@@ -21,29 +22,45 @@ export function findForm(journal, date) {
   const { items, categories } = plan(journal, date);
   const config = revisionAt(journal, zoned(journal.settings.zone).date).config;
   const section = (title, rows) => '<section><h3>' + e(title) + '</h3>' + rows.join('') + '</section>';
+  const entries = items.map((item) => {
+    const category = categories.find((c) => c.id === item.category);
+    const saved = recordAt(journal, date, item.id);
+    const tags = [item.name, category?.name, category?.short, saved?.grain?.name, saved?.meat?.name];
+    if (isMealProtein(item)) tags.push('м’ясо білка');
+    if (item.group === 'supplement') tags.push('добавки');
+    if (item.group === 'habit') tags.push('звички');
+    if (item.category === 'macros') tags.push('КБЖВ');
+    if (isMagnesium(item)) {
+      tags.push('магній магнію magnesium');
+      if (isCitrate(item)) tags.push('цитрат citrate');
+      if (isThreonate(item)) tags.push('треонат threonate');
+    }
+    return '<div class="find-item" data-tags="' + e(tags.join(' ')) + '"><small>' + e(category?.name) +
+      '</small>' + row(journal, date, item) + '</div>';
+  });
   return '<div class="finder"><input type="search" autofocus autocomplete="off" aria-label="Пошук" ' +
-    'placeholder="Звичка, добавка або дія…">' +
+    'placeholder="Пункт або дія, наприклад «білок обід»">' +
     section('Швидкі дії', actions.map(([act, title, sub, icon, tags]) =>
       '<div data-tags="' + e(tags) + '">' + settingsLink(act, title, sub, '', icon) + '</div>')) +
-    section('Записи · ' + dayText(date), items.map((i) =>
-      settingsLink('entry-menu', i.name, categories.find((c) => c.id === i.category)?.name, i.id,
-        i.group === 'supplement' ? 'pill' : 'pen'))) +
+    section('Записи · ' + dayText(date), entries) +
     section('Налаштування курсів', config.courses
       .filter((c) => !c.protocolId || c.protocolId === config.protocolId)
       .map((c) => settingsLink('course-edit', c.name, 'Редагувати курс', c.id, 'book'))) +
     '<div hidden data-none>' + empty('Збігів немає. Спробуй коротшу назву.') + '</div></div>';
 }
 
+const normalize = (text) => text.toLowerCase().replace(/['’ʼ]/g, '');
 export function filterResults(input) {
-  const tokens = input.value.toLowerCase().trim().split(/\s+/);
+  const tokens = normalize(input.value).trim().split(/\s+/);
   const root = input.closest('.finder');
+  input.closest('dialog').scrollTop = 0;
   let found = false;
   for (const section of root.querySelectorAll('section')) {
     let count = 0;
-    for (const row of section.querySelectorAll('.settings-link')) {
-      const text = (row.textContent + ' ' + (row.parentElement.dataset.tags || '')).toLowerCase();
-      row.hidden = !tokens.every((token) => text.includes(token));
-      if (!row.hidden) count++;
+    for (const result of section.querySelectorAll('.settings-link, .find-item')) {
+      const text = normalize(result.dataset.tags ?? (result.textContent + ' ' + (result.parentElement.dataset.tags || '')));
+      result.hidden = !tokens.every((token) => text.includes(token));
+      if (!result.hidden) count++;
     }
     section.hidden = !count;
     if (count) found = true;

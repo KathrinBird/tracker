@@ -59,10 +59,11 @@ try {
   await page.context().setOffline(true);
   await page.reload();
   await checkToday();
-  await page.locator('.modebar + .focus-card').waitFor();
+  await page.locator('.modebar + .day-links + .focus-card').waitFor();
   await page.screenshot({ path: path.join(output, 'home.png') });
   await page.locator('#search').click();
   await dialog.locator('input[type="search"]').fill('магній');
+  await dialog.getByRole('checkbox', { name: 'Магній цитрат', checked: true }).waitFor();
   await dialog.locator('[data-act="mg-week"]').click();
   await dialog.locator('[name="threonate"][value="2025-06-17"]').check();
   assert.match(await dialog.locator('output').innerText(), /48,3 мг/);
@@ -111,7 +112,7 @@ try {
   await checkToday();
   await page.locator('[data-act="filter"][data-value="supplement"]').click();
   const untimed = page.locator('[data-fold="cat-day"]');
-  await untimed.locator('summary').click();
+  assert.ok(await untimed.evaluate((el) => el.open));
   assert.match(await untimed.innerText(), /3 капсули · 145 мг/);
   const intake = (checked) => untimed.getByRole('checkbox', { name: 'Magnesium L-Threonate', checked });
   await intake(false).click();

@@ -77,7 +77,7 @@ const view = {
   mode: 'now',
   manual: null,
   active: null,
-  expanded: new Set(),
+  collapsed: new Set(),
   filter: 'all',
   doneOpen: false,
   earlierOpen: false,
@@ -128,7 +128,17 @@ function fail(err) {
     });
   } else notify(msg);
 }
+function restoreDraft(f) {
+  const draft = drafts.get(f.dataset.date + '/' + f.dataset.id);
+  if (!draft) return;
+  for (const [key, val] of draft) if (f.elements[key]) f.elements[key].value = val;
+  const saved = recordAt(journal, f.dataset.date, f.dataset.id);
+  if (f.elements.grainBasis) refreshGrain(f, saved);
+  if (f.classList.contains('protein-value')) refreshProteinRow(f, saved);
+}
 function render() {
+  const strip = app.querySelector('.day-links > div');
+  const scrollLeft = strip?.scrollLeft || 0;
   const focus = document.activeElement,
     focusForm = focus?.closest('form[data-form="value"]');
   const focusKey = focusForm && [focusForm.dataset.date, focusForm.dataset.id, focus.name];
@@ -141,6 +151,8 @@ function render() {
     settings: settingsView,
   }[view.tab](journal, view);
   nav.innerHTML = navHTML(view.tab);
+  const newStrip = app.querySelector('.day-links > div');
+  if (newStrip) newStrip.scrollLeft = scrollLeft;
   document.title =
     {
       today: 'Мій день',
@@ -149,10 +161,7 @@ function render() {
       settings: 'Налаштування',
     }[view.tab] + ' · My Health Tracker';
   for (const f of app.querySelectorAll('form[data-form="value"]')) {
-    const draft = drafts.get(f.dataset.date + '/' + f.dataset.id);
-    if (draft) for (const [key, val] of draft) if (f.elements[key]) f.elements[key].value = val;
-    if (draft && f.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
-    if (draft && f.classList.contains('protein-value')) refreshProteinRow(f, recordAt(journal, f.dataset.date, f.dataset.id));
+    restoreDraft(f);
     if (
       focusKey &&
       f.dataset.date === focusKey[0] &&
@@ -167,6 +176,11 @@ function render() {
     }
   }
 }
+// A local display preference only. Don't persist jumps to a section or a past day.
+function preferredDayMode() {
+  try { return localStorage.getItem('tracker-day-mode') === 'all' ? 'all' : 'now'; }
+  catch { return 'now'; }
+}
 function selectDate(day) {
   if (!validDate(day)) throw Error('Перевірте дату.');
   view.date = day;
@@ -174,7 +188,14 @@ function selectDate(day) {
   view.manual = null;
   view.earlierOpen = false;
   view.doneOpen = false;
-  view.expanded.clear();
+  view.collapsed.clear();
+  view.filter = 'all';
+  if (view.tab === 'today') view.mode = day === currentDate() ? preferredDayMode() : 'all';
+}
+function showFullDay() {
+  view.mode = 'all';
+  view.filter = 'all';
+  view.collapsed.clear();
 }
 function route() {
   const tab = location.hash.slice(1);
@@ -256,6 +277,7 @@ function close() {
 }
 dialog.addEventListener('close', () => {
   if (!dialog.open) {
+    dialog.querySelector('.finder')?.remove();
     for (const password of dialog.querySelectorAll('input[type="password"]')) password.value = '';
     imported = null;
     entryDate = null;
@@ -569,9 +591,20 @@ async function action(a, id, v) {
       cycleEditor(v || d);
       return;
     case 'mode':
-      view.mode = v;
-      if (v === 'all') view.expanded.add(view.active);
+      if (v === 'all') showFullDay();
+      else {
+        view.mode = 'now';
+        view.manual = null;
+      }
+      try { localStorage.setItem('tracker-day-mode', v); } catch { /* optional UI preference */ }
       break;
+    case 'jump-section': {
+      showFullDay();
+      render();
+      const section = app.querySelector('[data-fold="cat-' + CSS.escape(id) + '"]');
+      section?.scrollIntoView({ block: 'start' });
+      return;
+    }
     case 'block':
       view.mode = 'now';
       view.manual = id;
@@ -581,6 +614,7 @@ async function action(a, id, v) {
       break;
     case 'filter':
       view.filter = v;
+      view.collapsed.clear();
       break;
     case 'toggle':
     case 'editor-toggle':
@@ -588,6 +622,15 @@ async function action(a, id, v) {
         animate: a === 'toggle',
       });
       return;
+    case 'quick-meal': {
+      const basis = new Map(drafts.get(d + '/' + id)).get('grainBasis');
+      await saveEntry(d, id, (r) => {
+        if ((r?.updated ?? '') !== v || Number.isFinite(r?.value))
+          throw Error('Запис змінився. Відкрий його ще раз.');
+        return r?.unmeasured ? null : present;
+      }, { grainBasis: basis });
+      return;
+    }
     case 'protein-history':
       show('Білок за минулі дні', proteinHistory(journal, currentDate()));
       return;
@@ -667,13 +710,7 @@ async function action(a, id, v) {
       selectDate(v);
       break;
     case 'open-day':
-      view.mode = 'all';
-      view.filter = 'all';
-      view.expanded = new Set(
-        plan(journal, d)
-          .items.filter((i) => recordAt(journal, d, i.id))
-          .map((i) => i.category),
-      );
+      showFullDay();
       location.hash = 'today';
       return;
     case 'group':
@@ -715,6 +752,7 @@ async function action(a, id, v) {
       return;
     case 'find':
       show('Пошук', findForm(journal, d));
+      dialog.querySelectorAll('.value-form').forEach(restoreDraft);
       dialog.querySelector('input[type="search"]').focus();
       return;
     case 'add-product':
@@ -824,6 +862,19 @@ async function action(a, id, v) {
   }
   render();
 }
+nav.addEventListener('click', (ev) => {
+  if (!ev.target.closest('a[href="#today"]') || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+  const today = currentDate();
+  if (view.date !== today) {
+    selectDate(today);
+    view.mode = preferredDayMode();
+    if (view.tab === 'today') render();
+  }
+  if (view.tab === 'today') {
+    ev.preventDefault();
+    window.scrollTo(0, 0);
+  }
+});
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
@@ -846,14 +897,14 @@ document.addEventListener(
     else if (el.dataset.fold === 'earlier') view.earlierOpen = el.open;
     else {
       const id = el.dataset.fold.slice(4);
-      if (el.open) view.expanded.add(id);
-      else view.expanded.delete(id);
+      if (el.open) view.collapsed.delete(id);
+      else view.collapsed.add(id);
     }
   },
   true,
 );
 document.addEventListener('input', (ev) => {
-  if (ev.target.matches('.finder input')) filterResults(ev.target);
+  if (ev.target.matches('.finder input[type="search"]')) filterResults(ev.target);
   if (dialog.contains(ev.target) && ['name', 'dose', 'mg'].includes(ev.target.name)) magnesiumFields();
   const f = ev.target.closest('form[data-form="value"]');
   const protein = ev.target.closest('.protein-editor');
@@ -863,7 +914,14 @@ document.addEventListener('input', (ev) => {
   }
   if (f?.classList.contains('protein-value')) refreshProteinRow(f, recordAt(journal, f.dataset.date, f.dataset.id));
   if (f?.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
-  if (f && !dialog.contains(f)) drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
+  if (f && f.closest('.row')) {
+    drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
+    if (dialog.contains(f)) {
+      for (const other of app.querySelectorAll('.value-form')) {
+        if (other.dataset.date === f.dataset.date && other.dataset.id === f.dataset.id) restoreDraft(other);
+      }
+    }
+  }
 });
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
@@ -1064,7 +1122,6 @@ document.addEventListener('submit', async (ev) => {
       selectDate(start);
       view.mode = 'all';
       view.filter = 'supplement';
-      view.expanded.add(get('category'));
       if (view.tab === 'today') render();
       else location.hash = 'today';
       notify(taken ? 'Добавку додано й прийом відмічено' : 'Добавку додано до плану');

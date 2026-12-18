@@ -227,11 +227,16 @@ try {
   const category = page
     .locator('.plan-block')
     .filter({ has: page.locator('summary b', { hasText: 'Моя рутина' }) });
+  assert.ok(await category.locator('select').isVisible());
+  await category.locator('summary').click();
+  await category.locator('select').waitFor({ state: 'hidden' });
   await category.locator('summary').click();
   await category.locator('select').selectOption('Б');
   await category.locator('.save-value').click();
   await category.locator('.row.done').waitFor();
   await page.reload();
+  await page.locator('.plan-block [data-row]').first().waitFor();
+  await val('mode', 'now').click();
   await page.locator('.focus-card').waitFor();
   await navTo('settings');
   await val('settings-tab', 'protocol').click();

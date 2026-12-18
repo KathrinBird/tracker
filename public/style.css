@@ -282,6 +282,56 @@ small,
   justify-content: space-between;
   margin-bottom: 18px;
 }
+.day-links {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  padding: 5px 0;
+  margin: -8px 0 8px;
+}
+.day-links > div {
+  display: flex;
+  flex: 1;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.day-link {
+  flex: none;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 12px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 560;
+}
+.day-link:active { background: var(--sage); }
+.link-date {
+  flex: none;
+  background: var(--sage);
+  padding: 8px;
+  margin-right: 6px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.day-links .iconbtn {
+  width: 40px;
+  height: 40px;
+  color: var(--green);
+  box-shadow: -8px 0 8px -4px var(--bg);
+}
+.day-link:focus-visible { outline-offset: -3px; }
+.plan-block, .main-col .row {
+  scroll-margin-top: calc(64px + env(safe-area-inset-top, 0px));
+  scroll-margin-bottom: calc(var(--nav) + 10px + env(safe-area-inset-bottom, 0px));
+}
 .seg {
   display: inline-flex;
   gap: 3px;
@@ -413,6 +463,15 @@ summary small,
   width: 26px;
   color: #849087;
 }
+.check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 0;
+}
 .round-check {
   width: 40px;
   height: 40px;
@@ -442,6 +501,14 @@ summary small,
   color: #fff;
   width: 14px;
 }
+.value-form .meal-check {
+  display: none;
+  width: 34px;
+  height: 36px;
+}
+.value-form .meal-check::before { inset: 7px 6px; }
+.value-form:has(input[name="value"]:placeholder-shown) .meal-check { display: grid; }
+.value-form:has(input[name="value"]:placeholder-shown) .meal-check + .save-value { display: none; }
 .leaving {
   animation: leave 0.16s ease-out both;
   min-height: 0;
@@ -536,7 +603,7 @@ input[type='time'] {
 .row-controls .food-result {
   order: 1;
 }
-.dialog-body .food-result {
+.dialog-body > form .food-result {
   display: grid;
   gap: 2px;
   background: #f4f7f1;
@@ -547,7 +614,7 @@ input[type='time'] {
 .grain-value .food-result:empty {
   display: none;
 }
-.dialog-body :is(.grain-value, .protein-editor) .save-value {
+.dialog-body > :is(.grain-value, .protein-editor) .save-value {
   width: 100%;
   height: 44px;
   background: var(--green);
@@ -1673,9 +1740,21 @@ dialog::backdrop {
     color: var(--blue);
     background: #e8f0f2;
     border-radius: 9px;
-    padding: 8px 10px;
     font-size: 13px;
   }
+  .mobile-water button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    gap: 4px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .water-add { border-left: 1px solid #c8dce2; }
+  .value-form :is(input, select, textarea) { font-size: 16px; }
   .focus-head {
     min-height: 117px;
     padding: 16px 18px;
@@ -1893,6 +1972,13 @@ dialog::backdrop {
     width: 125px;
   }
 }
+@media (max-width: 390px) {
+  .modebar .seg button svg { display: none; }
+}
+@media (max-width: 365px) {
+  .mobile-water .water-open { font-size: 0; gap: 0; }
+  .modebar .seg button { padding-inline: 7px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2009,7 +2095,7 @@ dialog::backdrop {
   justify-content: flex-start;
 }
 .shortcuts > button { min-height: 44px; }
-.finder input {
+.finder > input {
   width: 100%;
   font-size: 16px;
   position: sticky;
@@ -2018,7 +2104,13 @@ dialog::backdrop {
   box-shadow: 0 -12px white, 0 6px white;
 }
 .finder h3 { margin-top: 20px; }
-.finder [data-tags] { display: contents; }
+.finder [data-tags]:not(.find-item) { display: contents; }
+.find-item { padding-top: 12px; }
+.find-item > small { color: var(--green); font-weight: 600; }
+.find-item .row { scroll-margin-block: 130px 12px; }
+.finder:has(> input:not(:placeholder-shown)) { display: flex; flex-direction: column; }
+.finder > input { order: -2; }
+.finder section:has(.find-item) { order: -1; }
 .week-product {
   margin: 0;
   padding: 0;
@@ -2074,6 +2166,6 @@ dialog::backdrop {
   .mast-actions .outline { padding: 6px 10px; min-height: 36px; }
   .shortcuts { gap: 6px; margin-bottom: 12px; }
   .shortcuts > button { flex: 1 1 auto; padding: 7px; gap: 5px; font-size: 13px; }
-  .finder input { top: 67px; }
+  .finder > input { top: 67px; }
   dialog:has(.week-footer) { max-height: 93dvh; }
 }

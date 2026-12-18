@@ -55,7 +55,7 @@ export async function verifyUpdate(context, sourceOrigin) {
   try {
     await page.goto(url);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-    await page.locator('[data-act="water"][data-value="250"]').click();
+    await page.locator('#water-card [data-act="water"][data-value="250"]').click();
     await page.waitForFunction(() => document.querySelector('.water-value')?.textContent.includes('250'));
     release = 2;
     await page.evaluate(async () => {

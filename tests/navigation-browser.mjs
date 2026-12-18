@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const origin = 'http://127.0.0.1:4173';
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined });
+const page = await browser.newPage({
+  viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, timezoneId: 'Europe/Lisbon',
+});
+const errors = [];
+page.on('pageerror', (err) => errors.push(err.message));
+page.on('request', (req) => { if (new URL(req.url()).origin !== origin) errors.push(req.url()); });
+page.setDefaultTimeout(7500);
+const nav = page.locator('.day-links');
+const dialog = page.locator('dialog[open]');
+const search = dialog.getByRole('searchbox');
+const row = (id, root = page.locator('#app')) => root.locator('[data-row="' + id + '"]').first();
+const value = (id, root) => row(id, root).locator('[name="value"]');
+const jump = (id) => nav.locator('[data-id="' + id + '"]').tap();
+const tapToday = () => page.locator('#nav a[href="#today"]').tap();
+const saved = (day, id) => page.evaluate(async ([date, key]) => {
+  const { transact, readBackup } = await import('/js/storage.js');
+  return readBackup(await transact()).records[date]?.[key];
+}, [day, id]);
+const today = '2025-03-06', yesterday = '2025-03-05';
+try {
+  await page.clock.setFixedTime(new Date(today + 'T09:10:00Z'));
+  await page.goto(origin);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await nav.waitFor();
+  assert.ok(await page.locator('.focus-card').isVisible());
+  await page.getByRole('button', { name: 'Додати 250 мл води' }).tap();
+  await page.locator('.water-value').filter({ hasText: '250' }).waitFor({ state: 'attached' });
+  assert.equal((await saved(today, 'water')).value, 250);
+  await value('breakfast-protein').fill('23');
+  await jump('dinner');
+  assert.equal(await page.locator('.plan-block:not([open])').count(), 0);
+  assert.ok(await page.locator('[data-fold="cat-dinner"]').evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    return top >= document.querySelector('.day-links').getBoundingClientRect().bottom - 1 && top < 95;
+  }));
+  assert.equal(await value('breakfast-protein').inputValue(), '23');
+  await row('dinner-grain').getByLabel('Готові').check();
+  await row('dinner-grain').locator('.meal-check').tap();
+  await row('dinner-grain').getByRole('checkbox', { checked: true }).waitFor();
+  const unmeasured = await saved(today, 'dinner-grain');
+  assert.equal(unmeasured.grainBasis, 'cooked');
+  assert.equal(unmeasured.unmeasured, true);
+  assert.equal(unmeasured.value, null);
+  await value('dinner-grain').fill('0');
+  await row('dinner-grain').locator('.save-value').tap();
+  await row('dinner-grain').locator('.meal-check').waitFor({ state: 'detached' });
+  assert.equal((await saved(today, 'dinner-grain')).value, 0);
+  const fiber = row('dinner-fiber');
+  await fiber.locator('.meal-check').tap();
+  await fiber.getByRole('checkbox', { checked: true }).waitFor();
+  await fiber.locator('.meal-check').tap();
+  await fiber.getByRole('checkbox', { checked: false }).waitFor();
+  assert.equal(await saved(today, 'dinner-fiber'), undefined);
+  await jump('bed');
+  await row('floss').getByText('Зубна нитка').tap();
+  await row('floss').getByRole('checkbox', { checked: true }).waitFor();
+  await page.locator('#toast [data-act="undo"]').tap();
+  await row('floss').getByRole('checkbox', { checked: false }).waitFor();
+  await jump('notes');
+  await value('day-note').fill('Чернетка');
+  await nav.locator('[data-act="find"]').tap();
+  await search.fill('білок сніданок');
+  assert.equal(await dialog.locator('.find-item:visible').count(), 1);
+  assert.equal(await value('breakfast-protein', dialog).inputValue(), '23');
+  await value('breakfast-protein', dialog).fill('26');
+  await dialog.locator('[data-act="close"]').tap();
+  assert.equal(await value('breakfast-protein').inputValue(), '26');
+  assert.equal(await saved(today, 'breakfast-protein'), undefined);
+  await tapToday();
+  await page.locator('.date-nav [data-value="-1"]').tap();
+  await nav.locator('.link-date').waitFor();
+  assert.equal(await value('breakfast-protein').inputValue(), '');
+  assert.equal(await value('day-note').inputValue(), '');
+  await nav.locator('[data-act="find"]').tap();
+  await search.fill('білок обід');
+  const lunch = row('lunch-protein', dialog);
+  await value('lunch-protein', dialog).fill('105');
+  await lunch.locator('.protein-caption').tap();
+  assert.equal(await dialog.locator('[name="grams"]').inputValue(), '105');
+  await dialog.getByRole('button', { name: 'Куряче філе', exact: true }).tap();
+  await dialog.locator('.save-value').tap();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal((await saved(yesterday, 'lunch-protein')).value, 32.6);
+  assert.equal(await saved(today, 'lunch-protein'), undefined);
+  await tapToday();
+  await page.locator('.focus-card').waitFor();
+  assert.equal(await value('breakfast-protein').inputValue(), '26');
+  await page.locator('[data-act="mode"][data-value="all"]').tap();
+  assert.equal(await value('day-note').inputValue(), 'Чернетка');
+  await page.locator('[data-act="filter"][data-value="done"]').tap();
+  await jump('lunch');
+  await value('lunch-protein').waitFor();
+  await page.reload();
+  await page.locator('.plan-block[open]').first().waitFor();
+  await nav.locator('[data-act="find"]').tap();
+  await search.fill('обід овочі');
+  await value('lunch-vegetables', dialog).fill('180');
+  await row('lunch-vegetables', dialog).locator('.save-value').tap();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal((await saved(today, 'lunch-vegetables')).value, 180);
+  for (const width of [320, 375, 430, 768]) {
+    await page.setViewportSize({ width, height: 750 });
+    if (width <= 430) assert.ok(await page.locator('.modebar').evaluate((el) => el.offsetHeight < 60),
+      'wrapped mode controls at ' + width);
+    const clipped = await page.locator('.plan-block .row').evaluateAll((rows) =>
+      rows.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.dataset.row));
+    assert.deepEqual(clipped, [], 'row overflow ' + width + ': ' + clipped.join(', '));
+    await nav.locator('[data-act="find"]').tap();
+    await search.fill('обід');
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), 'search overflow ' + width);
+    await dialog.locator('[data-act="close"]').tap();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'day overflow ' + width);
+  }
+  await nav.locator('[data-act="find"]').tap();
+  await search.fill('нитка');
+  await row('floss', dialog).getByRole('checkbox').tap();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal((await saved(today, 'floss')).value, true);
+  assert.deepEqual(errors, []);
+  console.log('PASS · navigation, direct search edits, drafts, one-tap meals, past dates, offline reload');
+} finally {
+  await browser.close();
+}

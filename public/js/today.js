@@ -9,11 +9,24 @@ import {
   zoned,
   amount,
   mealProtein,
+  formatDate,
   shift,
   addMonths,
 } from './model.js';
 import { e, icon, button, ib, seg, row, groups, dateHeader, empty, sectionIcon, num } from './ui.js';
 import { invitations } from './recap-data.js';
+
+function dayLinks(dayPlan, day, today) {
+  const sections = new Set(dayPlan.items.map((item) => item.category));
+  const links = dayPlan.categories.filter((c) => sections.has(c.id)).map((c) =>
+    button('jump-section', c.short || c.name, { id: c.id, cls: 'day-link' }));
+  if (!links.length) return '';
+  const date = day === today ? '' : button('pick-date', formatDate(day, { day: 'numeric', month: 'short' }),
+    { cls: 'link-date' });
+  return '<nav class="day-links" aria-label="Перейти до розділу дня">' + date + '<div>' + links.join('') +
+    '</div>' + ib('find', '', 'search', 'Знайти пункт') + '</nav>';
+}
+
 function waterCard(journal, day, dayPlan, view) {
   const item = dayPlan.items.find((i) => i.id === 'water');
   if (!item || item.type !== 'number') return '';
@@ -224,7 +237,7 @@ function fullBody(journal, day, dayPlan, view, blocks) {
         '<details class="card plan-block" data-fold="cat-' +
         c.id +
         '" ' +
-        (view.expanded.has(c.id) ? 'open' : '') +
+        (view.collapsed.has(c.id) ? '' : 'open') +
         '><summary><span class="icon-tile">' +
         icon(sectionIcon(c.id)) +
         '</span><span><b>' +
@@ -284,12 +297,14 @@ export function todayView(journal, view) {
         })
       : '') +
     (p.items.some((i) => i.id === 'water' && i.type === 'number')
-      ? button('water-jump', 'Вода', {
-          cls: 'mobile-water',
-          symbol: 'drop',
-        })
+      ? '<div class="mobile-water">' + button('water-jump', 'Вода', {
+          cls: 'water-open', symbol: 'drop', attrs: 'aria-label="Вода й рідина"',
+        }) + button('water', '+250 мл', {
+          value: '250', cls: 'water-add', attrs: 'aria-label="Додати 250 мл води"',
+        }) + '</div>'
       : '') +
     '</div>' +
+    dayLinks(p, d, now.date) +
     reminders.map(() => '<p class="notice">Запланований аналіз гомоцистеїну · MethylGuard</p>').join('') +
     (view.mode === 'now'
       ? nowBody(journal, d, p, view, blocks, active, nowM)

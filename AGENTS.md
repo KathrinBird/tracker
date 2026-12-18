@@ -15,4 +15,4 @@ node --test tests/*.test.mjs
 node scripts/build.mjs
 ```
 
-Для браузерных тестов нужны Playwright и Chromium. Запусти `node scripts/serve.mjs`, затем в другом терминале — `node tests/browser.mjs`, `node tests/backup-browser.mjs`, `node tests/recap-browser.mjs`, `node tests/magnesium-browser.mjs` и `node tests/protein-browser.mjs`. При необходимости укажи пути через `PLAYWRIGHT_MODULE` и `CHROME_BIN` (см. [README](README.md)).
+Для браузерных тестов нужны Playwright и Chromium. Запусти `node scripts/serve.mjs`, затем в другом терминале — `node tests/browser.mjs`, `node tests/backup-browser.mjs`, `node tests/recap-browser.mjs`, `node tests/magnesium-browser.mjs`, `node tests/protein-browser.mjs` и `node tests/navigation-browser.mjs`. При необходимости укажи пути через `PLAYWRIGHT_MODULE` и `CHROME_BIN` (см. [README](README.md)).

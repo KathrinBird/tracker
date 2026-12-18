@@ -1,4 +1,4 @@
-import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis, isMealProtein } from './model.js';
+import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis, isMealProtein, canMarkMeal } from './model.js';
 import { proteinGrams, validMeat } from './protein.js';
 import { isMagnesium, recordedMg } from './magnesium.js';
 import { grainTable, grainInfo, estimateDry } from './grains.js';
@@ -273,6 +273,7 @@ export function valueForm(journal, day, item, inline = false) {
     val = r?.status === 'done' ? r.meat?.grams ?? r.value ?? '' : '';
   const grain = isGrain(item), grainDialog = grain && !inline;
   const protein = isMealProtein(item);
+  const quickCheck = inline && canMarkMeal(item) && !Number.isFinite(r?.value);
   const unit = protein ? (r?.meat ? 'г м’яса' : 'г білка') : item.unit;
   const label = 'aria-label="' + e(r?.meat ? 'Вага готового м’яса, г' : item.name) + '"';
   let control;
@@ -339,6 +340,11 @@ export function valueForm(journal, day, item, inline = false) {
     (unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(unit) + '</small>' : '') +
     (grain ? '<div class="grain-result food-result" aria-live="polite">' +
       grainResult(r || {}, inline, item.id) + '</div>' + (grainDialog ? grainReference() : '') : '') +
+    (quickCheck ? button('quick-meal', item.name + ' без кількості', {
+      id: item.id, value: r?.updated, cls: 'meal-check round-check' + (r?.unmeasured ? ' on' : ''),
+      symbol: r?.unmeasured ? 'check' : '', only: true,
+      attrs: 'role="checkbox" aria-checked="' + !!r?.unmeasured + '"',
+    }) : '') +
     '<button class="save-value" aria-label="Зберегти ' + e(item.name) + '" title="Зберегти">' +
     icon('check', 16) + (grainDialog ? 'Зберегти' : '') + '</button>' +
     (protein ? '<button type="button" class="protein-caption" data-act="entry-menu" data-id="' + e(item.id) +
@@ -358,25 +364,20 @@ export function row(journal, day, item) {
     isMagnesium(item) && mg && mgText(mg) + ' магнію',
     skipped && (r.status === 'na' ? item.naLabel || statusLabel.na : statusLabel.skipped),
   ].filter(Boolean);
-  return (
-    '<div class="row ' +
-    (r?.status === 'done' ? 'done' : '') +
-    '" data-row="' +
-    e(item.id) +
-    '">' + (isGrain(item) || isMealProtein(item) ? '' : '<div class="row-label"><span>' +
+  const label = '<span class="row-label"><span>' +
     e(item.name) +
     '</span>' +
     (hints.length ? '<small>' + e(hints.join(' · ')) + '</small>' : '') +
-    '</div>') + '<div class="row-controls">' +
-    (item.type === 'check'
-      ? button('toggle', item.name, {
-          id: item.id,
-          symbol: r?.status === 'done' ? 'check' : '',
-          cls: 'round-check ' + (r?.status === 'done' ? 'on' : ''),
-          only: true,
-          attrs: 'role="checkbox" aria-checked="' + (r?.status === 'done') + '"',
-        })
-      : valueForm(journal, day, item, true)) +
+    '</span>';
+  const checked = r?.status === 'done';
+  const toggle = item.type === 'check';
+  return (
+    '<div class="row ' + (checked ? 'done' : '') + '" data-row="' + e(item.id) + '">' +
+    (toggle ? '<button type="button" class="check-row" data-act="toggle" data-id="' + e(item.id) +
+      '" role="checkbox" aria-label="' + e(item.name) + '" aria-checked="' + checked + '">' + label +
+      '<span class="round-check' + (checked ? ' on' : '') + '">' + (checked ? icon('check', 16) : '') +
+      '</span></button>' : isGrain(item) || isMealProtein(item) ? '' : label) +
+    '<div class="row-controls">' + (toggle ? '' : valueForm(journal, day, item, true)) +
     ib('entry-menu', item.id, 'more', 'Дії для ' + item.name) +
     '</div></div>'
   );

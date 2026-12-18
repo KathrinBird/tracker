@@ -46,7 +46,7 @@ try {
   await clickTab('calendar');
   await option('cal-day', '2026-12-12').click();
   await act('open-day').click();
-  await page.locator('[data-fold="cat-breakfast"]:not([open]) summary').click();
+  await page.locator('[data-fold="cat-breakfast"][open] summary').waitFor();
   const mag = page.getByRole('checkbox', { name: 'Magnesium Citrate' });
   assert.equal(await mag.getAttribute('aria-checked'), 'false');
   await mag.click();
