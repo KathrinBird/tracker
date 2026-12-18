@@ -1,4 +1,5 @@
-import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis } from './model.js';
+import { recordAt, cycleDay, formatDate, shift, isGrain, grainBasis, isMealProtein } from './model.js';
+import { proteinGrams, validMeat } from './protein.js';
 import { isMagnesium, recordedMg } from './magnesium.js';
 import { grainTable, grainInfo, estimateDry } from './grains.js';
 export const e = (v) =>
@@ -196,17 +197,17 @@ export const input = (name, val = '', type = 'text', attrs = '') =>
   '<input type="' + type + '" name="' + e(name) + '" value="' + e(val) + '" ' + attrs + '>';
 
 function grainNameField(record) {
-  const pick = (name) => button('grain-select', name, { value: name, cls: 'grain-option' });
+  const pick = (name) => button('grain-select', name, { value: name, cls: 'food-option' });
   return '<div class="grain-name">' + field('Назва крупи', input('grainName', record?.grain?.name, 'text',
     'maxlength="80" autocomplete="off" placeholder="Введи або вибери зі списку"')) +
-    '<div class="grain-quick">' + ['Кіноа триколірна', 'Гречка', 'Рис'].map(pick).join('') + '</div></div>';
+    '<div class="food-quick">' + ['Кіноа триколірна', 'Гречка', 'Рис'].map(pick).join('') + '</div></div>';
 }
 
 function grainReference() {
   const rows = grainTable.map(({ name, factor }) =>
     '<button type="button" data-act="grain-select" data-value="' + e(name) + '">' +
     e(name) + '<b>× ' + num(factor) + '</b></button>').join('');
-  return '<details class="grain-reference"><summary>' + icon('book', 17) +
+  return '<details class="grain-reference food-reference"><summary>' + icon('book', 17) +
     'Таблиця розварювання' + icon('down', 16) + '</summary>' +
     '<p>Торкнися назви, щоб вибрати крупу. Число показує, у скільки разів збільшується вага після варіння на воді.</p>' +
     '<div>' + rows + '</div><p>Для кіноа використано орієнтир 2,5–3. Інші значення розраховані за вмістом води у крупах за даними USDA SR28.</p></details>';
@@ -215,6 +216,18 @@ function grainReference() {
 export function grainCaption(record) {
   const estimate = estimateDry(record);
   return (record.grain?.name || '') + (estimate ? ' · ≈ ' + num(estimate.grams) + ' г сухої' : '');
+}
+export const meatCaption = (meat) => meat.name + ' · ' + num(meat.grams) + ' г готового м’яса';
+
+function proteinCaption(meat) {
+  if (!meat) return 'За вагою м’яса';
+  return meat.name + (validMeat(meat) ? ' · ≈ ' + num(proteinGrams(meat)) + ' г білка' : '');
+}
+
+export function refreshProteinRow(form, record) {
+  const label = form.querySelector('.protein-caption span');
+  if (label && record?.meat)
+    label.textContent = proteinCaption({ ...record.meat, grams: form.elements.value.valueAsNumber });
 }
 
 function grainResult(record, inline, id) {
@@ -251,15 +264,17 @@ function grainPicker(item, record, inline) {
   return '<div class="grain-picker"><div class="grain-title">' +
     (inline ? '<span>' + e(item.name) + '</span>' : '') +
     (item.target ? '<small class="dry-target">' + e(item.target) + ' ' + e(item.unit) + '</small>' : '') +
-    '</div><div class="grain-choice" role="group" aria-label="Стан круп під час зважування">' +
+    '</div><div class="food-choice" role="group" aria-label="Стан круп під час зважування">' +
     choice('dry', 'Сухі') + choice('cooked', 'Готові') + '</div>' +
     (inline && hint ? '<small>' + e(hint) + '</small>' : '') + '</div>';
 }
 export function valueForm(journal, day, item, inline = false) {
   const r = recordAt(journal, day, item.id),
-    val = r?.status === 'done' ? r.value ?? '' : '';
+    val = r?.status === 'done' ? r.meat?.grams ?? r.value ?? '' : '';
   const grain = isGrain(item), grainDialog = grain && !inline;
-  const label = 'aria-label="' + e(item.name) + '"';
+  const protein = isMealProtein(item);
+  const unit = protein ? (r?.meat ? 'г м’яса' : 'г білка') : item.unit;
+  const label = 'aria-label="' + e(r?.meat ? 'Вага готового м’яса, г' : item.name) + '"';
   let control;
   if (item.type === 'select')
     control =
@@ -309,19 +324,25 @@ export function valueForm(journal, day, item, inline = false) {
       });
   return (
     '<form class="value-form ' +
-    (grain ? 'grain-value ' : '') +
+    (grain ? 'grain-value ' : protein ? 'protein-value ' : '') +
     (item.type === 'text' || item.type === 'counter' || item.id === 'sleep' ? 'wide-input' : '') +
     '" data-form="value" data-id="' +
     e(item.id) +
     '" data-date="' +
     day +
-    '">' +
+    '"' + (protein ? ' data-updated="' + e(r?.updated) + '"' : '') + '>' +
+    (protein ? '<div class="row-label"><span>' + e(item.name) + '</span>' +
+      (item.target ? '<small>' + e(item.target) + ' г</small>' : '') +
+      (r?.unmeasured ? '<small>✓ Було без кількості</small>' :
+        r && r.status !== 'done' ? '<small>' + e(statusLabel[r.status]) + '</small>' : '') + '</div>' : '') +
     (grainDialog ? grainNameField(r) : '') + (grain ? grainPicker(item, r, inline) : '') + control +
-    (item.unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(item.unit) + '</small>' : '') +
-    (grain ? '<div class="grain-result" aria-live="polite">' +
+    (unit && ['number', 'counter'].includes(item.type) ? '<small>' + e(unit) + '</small>' : '') +
+    (grain ? '<div class="grain-result food-result" aria-live="polite">' +
       grainResult(r || {}, inline, item.id) + '</div>' + (grainDialog ? grainReference() : '') : '') +
     '<button class="save-value" aria-label="Зберегти ' + e(item.name) + '" title="Зберегти">' +
     icon('check', 16) + (grainDialog ? 'Зберегти' : '') + '</button>' +
+    (protein ? '<button type="button" class="protein-caption" data-act="entry-menu" data-id="' + e(item.id) +
+      '">' + icon(r?.meat ? 'pen' : 'plus', 15) + '<span>' + e(proteinCaption(r?.meat)) + '</span></button>' : '') +
     '</form>'
   );
 }
@@ -342,7 +363,7 @@ export function row(journal, day, item) {
     (r?.status === 'done' ? 'done' : '') +
     '" data-row="' +
     e(item.id) +
-    '">' + (isGrain(item) ? '' : '<div class="row-label"><span>' +
+    '">' + (isGrain(item) || isMealProtein(item) ? '' : '<div class="row-label"><span>' +
     e(item.name) +
     '</span>' +
     (hints.length ? '<small>' + e(hints.join(' · ')) + '</small>' : '') +

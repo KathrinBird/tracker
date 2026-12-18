@@ -15,12 +15,14 @@ import {
   timeline,
   canMarkMeal,
   isGrain,
+  isMealProtein,
   isLegacyCarbs,
   formatDate,
   present,
 } from './model.js';
 import { isMagnesium, readMg, recordedMg, saveMagnesium, threonateServing, citrateServing } from './magnesium.js';
 import { weekDraft, weekForm, refreshWeek, saveWeek } from './week.js';
+import { proteinForm, proteinHistory, proteinValue, refreshProtein } from './protein-editor.js';
 import { findForm, filterResults } from './find.js';
 import { watchUpdates, checkForUpdate } from './updates.js';
 import { transact, subscribe, readBackup, exportCSV } from './storage.js';
@@ -36,6 +38,8 @@ import {
   formEnd,
   valueForm,
   refreshGrain,
+  refreshProteinRow,
+  num,
   dayText,
   statusLabel,
 } from './ui.js';
@@ -148,6 +152,7 @@ function render() {
     const draft = drafts.get(f.dataset.date + '/' + f.dataset.id);
     if (draft) for (const [key, val] of draft) if (f.elements[key]) f.elements[key].value = val;
     if (draft && f.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
+    if (draft && f.classList.contains('protein-value')) refreshProteinRow(f, recordAt(journal, f.dataset.date, f.dataset.id));
     if (
       focusKey &&
       f.dataset.date === focusKey[0] &&
@@ -282,6 +287,7 @@ function entryEditor(id, day) {
   const i = findItem(day, id);
   if (!i) throw Error('Цей пункт не заплановано на обрану дату.');
   const r = recordAt(journal, day, id);
+  const protein = isMealProtein(i);
   const target = isGrain(i) ? '' : i.dose || i.target;
   let html =
     '<p class="muted">' +
@@ -291,7 +297,10 @@ function entryEditor(id, day) {
     '</p>' +
     (target ? '<p>' + e(target) + (i.target && i.type === 'number' ? ' ' + e(i.unit) : '') + '</p>' : '') +
     (i.note ? '<p class="muted">' + e(i.note) + '</p>' : '');
-  if (i.type !== 'check') html += valueForm(journal, day, i);
+  if (protein) {
+    const draft = new Map(drafts.get(day + '/' + id)).get('value');
+    html = proteinForm(i, day, r, draft);
+  } else if (i.type !== 'check') html += valueForm(journal, day, i);
   else
     html += button('editor-toggle', r?.status === 'done' ? 'Зняти відмітку' : 'Відмітити виконання', {
       id,
@@ -302,7 +311,7 @@ function entryEditor(id, day) {
   html +=
     '<div class="entry-actions">' +
     (canMarkMeal(i) && !r?.unmeasured
-      ? button('meal-present', 'Було без кількості', { id, cls: isGrain(i) ? 'soft' : 'primary', symbol: 'check' })
+      ? button('meal-present', 'Було без кількості', { id, cls: isGrain(i) || protein ? 'soft' : 'primary', symbol: 'check' })
       : '') +
     button('set-status', 'Пропущено', {
       id,
@@ -358,6 +367,7 @@ function entryEditor(id, day) {
       '</div>';
   }
   show(i.name, html, day);
+  if (protein) refreshProtein(dialog.querySelector('.protein-editor'), r);
   if (isGrain(i)) {
     const draft = drafts.get(day + '/' + id);
     const form = dialog.querySelector('form[data-form="value"]');
@@ -436,7 +446,7 @@ async function saveEntry(
           ? 'Відмічено'
           : 'Збережено') +
         ' · ' +
-        nextItem.name,
+        nextItem.name + (undo.after?.meat ? ' · ≈ ' + num(undo.after.value) + ' г' : ''),
       true,
     );
 }
@@ -578,6 +588,21 @@ async function action(a, id, v) {
         animate: a === 'toggle',
       });
       return;
+    case 'protein-history':
+      show('Білок за минулі дні', proteinHistory(journal, currentDate()));
+      return;
+    case 'protein-prior':
+      entryEditor(id, v);
+      return;
+    case 'meat-select': {
+      const form = dialog.querySelector('.protein-editor');
+      form.elements.meatName.value = v;
+      form.elements.per100.value = '';
+      form.querySelector('details').open = false;
+      refreshProtein(form, recordAt(journal, form.dataset.date, form.dataset.id));
+      if (!form.elements.grams.value) form.elements.grams.focus();
+      return;
+    }
     case 'grain-select': {
       const form = dialog.querySelector('.grain-value');
       form.elements.grainName.value = v;
@@ -831,6 +856,12 @@ document.addEventListener('input', (ev) => {
   if (ev.target.matches('.finder input')) filterResults(ev.target);
   if (dialog.contains(ev.target) && ['name', 'dose', 'mg'].includes(ev.target.name)) magnesiumFields();
   const f = ev.target.closest('form[data-form="value"]');
+  const protein = ev.target.closest('.protein-editor');
+  if (protein) {
+    if (ev.target.name === 'meatName') protein.elements.per100.value = '';
+    refreshProtein(protein, recordAt(journal, protein.dataset.date, protein.dataset.id));
+  }
+  if (f?.classList.contains('protein-value')) refreshProteinRow(f, recordAt(journal, f.dataset.date, f.dataset.id));
   if (f?.elements.grainBasis) refreshGrain(f, recordAt(journal, f.dataset.date, f.dataset.id));
   if (f && !dialog.contains(f)) drafts.set(f.dataset.date + '/' + f.dataset.id, [...new FormData(f)]);
 });
@@ -872,6 +903,19 @@ document.addEventListener('submit', async (ev) => {
       } finally {
         form.querySelector('.primary').disabled = false;
       }
+      return;
+    }
+    if (kind === 'protein' || form.classList.contains('protein-value')) {
+      const date = form.dataset.date;
+      const value = kind === 'protein' ? proteinValue(form, recordAt(journal, date, id))
+        : get('value') === '' ? null : Number(get('value'));
+      await saveEntry(date, id, (before) => {
+        if ((before?.updated ?? '') !== form.dataset.updated)
+          throw Error('Запис змінився. Відкрий його ще раз.');
+        if (kind === 'value' && before?.meat && value !== null)
+          return { meat: { ...before.meat, grams: value } };
+        return value;
+      });
       return;
     }
     if (kind === 'value') {

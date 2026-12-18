@@ -1,11 +1,13 @@
 import { seedConfig } from './seed.js';
 import { grainInfo } from './grains.js';
+import { proteinGrams } from './protein.js';
 export const SCHEMA = 2;
 export const statuses = ['done', 'skipped', 'na'];
 export const mealIds = ['breakfast', 'lunch', 'dinner'];
 export const canMarkMeal = (item) =>
   item.group === 'food' && item.type === 'number' && mealIds.includes(item.category);
 export const isGrain = (item) => canMarkMeal(item) && item.id === item.category + '-grain';
+export const isMealProtein = (item) => canMarkMeal(item) && item.id === item.category + '-protein';
 export const isLegacyCarbs = (item) => item.mealExtra === true && canMarkMeal(item) &&
   item.id === item.category + '-carbs';
 // Before a choice was offered, the field explicitly described dry weight.
@@ -329,6 +331,9 @@ export function plan(journal, day) {
   };
 }
 export function writeRecord(journal, day, item, value, status = 'done', eventDate = day, basis, grainName) {
+  // Keep the numeric value in grams of protein for existing totals and backups.
+  const meat = isMealProtein(item) && value?.meat;
+  if (meat) value = proteinGrams(meat);
   const unmeasured = value === present;
   if (
     !validDate(day) ||
@@ -366,6 +371,7 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
     value: unmeasured ? null : value,
     ...(isGrain(item) && status === 'done' ? { grainBasis: basis ?? grainBasis(previous) } : {}),
     ...(grain ? { grain } : {}),
+    ...(meat ? { meat: { ...meat } } : {}),
     ...(unmeasured ? { unmeasured: true } : {}),
     status,
     snapshot,
@@ -380,6 +386,12 @@ export function writeRecord(journal, day, item, value, status = 'done', eventDat
 export function amount(journal, day, id) {
   const r = recordAt(journal, day, id);
   return r?.status === 'done' ? r.value : null;
+}
+export function mealProtein(journal, day) {
+  const grams = mealIds.map((id) => recordAt(journal, day, id + '-protein'))
+    .filter((r) => r?.status === 'done' && isMealProtein(r.snapshot) && Number.isFinite(r.value))
+    .map((r) => r.value);
+  return { count: grams.length, total: grams.length ? grams.reduce((sum, n) => sum + n, 0) : null };
 }
 export function fluid(journal, day) {
   const waterValue = amount(journal, day, 'water'),

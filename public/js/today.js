@@ -8,6 +8,7 @@ import {
   mins,
   zoned,
   amount,
+  mealProtein,
   shift,
   addMonths,
 } from './model.js';
@@ -197,14 +198,12 @@ function fullBody(journal, day, dayPlan, view, blocks) {
       )
       .join('') +
     '</div>';
-  const proteins = ['breakfast-protein', 'lunch-protein', 'dinner-protein']
-    .map((k) => amount(journal, day, k))
-    .filter(Number.isFinite);
-  const subtotal = proteins.length
+  const proteins = mealProtein(journal, day);
+  const subtotal = proteins.count
     ? '<p class="subtotal">Білок із внесених прийомів їжі · ' +
-      num(proteins.reduce((sum, n) => sum + n, 0)) +
+      num(proteins.total) +
       ' г (' +
-      proteins.length +
+      proteins.count +
       ' із 3)</p>'
     : '';
   const sections = dayPlan.categories

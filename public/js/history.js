@@ -20,6 +20,7 @@ import {
   grainBasis,
   grainLabel,
   itemName,
+  mealProtein,
   mins,
   clock,
 } from './model.js';
@@ -35,6 +36,7 @@ import {
   empty,
   num,
   grainCaption,
+  meatCaption,
   magnesiumTotal,
   shortcuts,
   dayText,
@@ -106,8 +108,9 @@ function dayPreview(journal, day) {
           e(itemName(r.snapshot)) +
           (isGrain(r.snapshot) ? ' · ' + grainLabel(r) : '') +
           (r.grain ? '<small class="grain-history">' + e(grainCaption(r)) + '</small>' : '') +
+          (r.meat ? '<small class="grain-history">' + e(meatCaption(r.meat)) + '</small>' : '') +
           '</span><b>' +
-          (r.unmeasured ? '✓ Було без кількості' : e(r.value) + ' ' + e(r.snapshot.unit)) +
+          (r.unmeasured ? '✓ Було без кількості' : r.meat ? '≈ ' + num(r.value) + ' г білка' : e(r.value) + ' ' + e(r.snapshot.unit)) +
           '</b></div>',
       )
       .join('') +
@@ -194,6 +197,7 @@ export function monthTable(journal, first, group) {
                 : '·';
             const basis = r?.status === 'done' && isGrain(r.snapshot) ? grainLabel(r) : '';
             if (basis === 'Готові') txt += ' гот.';
+            if (r?.meat) txt = '≈ ' + num(r.value);
             return (
               '<td>' +
               button('matrix-cell', String(txt), {
@@ -203,6 +207,7 @@ export function monthTable(journal, first, group) {
                 attrs:
                   'aria-label="' +
                   e(itemName(i) + (basis ? ' · ' + basis : '') + (r?.grain ? ' · ' + grainCaption(r) : '') +
+                    (r?.meat ? ' · ' + meatCaption(r.meat) : '') +
                     ', ' + d + ': ' + (r?.unmeasured ? 'Було без кількості' : r ? statusLabel[r.status] + ' ' + txt : 'Не відмічено')) +
                   '"',
               }) +
@@ -255,6 +260,7 @@ export const metrics = {
   magnesium: ['Магній · усі форми', 'мг', 'pill'],
   grain: ['Крупи · сухі', 'г', 'food'],
   cookedGrain: ['Крупи · готові', 'г', 'food'],
+  mealProtein: ['Білок із прийомів їжі', 'г', 'food'],
   wake: ['Пробудження', '', 'sunrise'],
   sleep: ['Засинання', '', 'moon'],
   'breakfast-time': ['Час сніданку', '', 'food'],
@@ -271,6 +277,7 @@ export function metricValue(journal, day, id) {
     return known === count ? mg : null;
   }
   if (id === 'water') return fluid(journal, day);
+  if (id === 'mealProtein') return mealProtein(journal, day).total;
   if (id === 'sleep') return bedtimeMinutes(recordAt(journal, day, id));
   if (id === 'grain' || id === 'cookedGrain') {
     const basis = id === 'grain' ? 'dry' : 'cooked';
@@ -454,6 +461,8 @@ export function statsView(journal, view) {
         '</p>'
       : '') +
     graph(v.values, dates, fmt, targetRange) +
+    (metric === 'mealProtein'
+      ? '<p class="small-muted">Сума білка за день із заповнених прийомів їжі. Включає оцінки за вагою м’яса. Добові КБЖВ ведуться окремо.</p>' : '') +
     (metric === 'grain' || metric === 'cookedGrain'
       ? '<p class="small-muted">Сума за день. Сухі й готові крупи рахуємо окремо.</p>' : '') +
     (v.n

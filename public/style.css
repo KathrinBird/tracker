@@ -499,15 +499,15 @@ input[type='time'] {
 .value-form input[type='number'] {
   width: 66px;
 }
-.row-controls:has(.grain-value) {
+.row-controls:has(.grain-value, .protein-value) {
   max-width: 100%;
   width: 100%;
 }
-.grain-value {
+.grain-value, .protein-value {
   flex: 1;
   flex-wrap: wrap;
 }
-.grain-name, .grain-result, .grain-reference {
+.grain-name, .food-result, .food-reference {
   flex: 0 0 100%;
   min-width: 0;
   color: var(--muted);
@@ -520,23 +520,23 @@ input[type='time'] {
   min-height: 42px;
   padding: 8px 10px;
 }
-.grain-quick {
+.food-quick {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 7px;
 }
-.grain-option {
+.food-option {
   color: var(--green);
   background: #f1f4ed;
   border-radius: 12px;
   min-height: 34px;
   padding: 3px 9px;
 }
-.row-controls .grain-result {
+.row-controls .food-result {
   order: 1;
 }
-.dialog-body .grain-result {
+.dialog-body .food-result {
   display: grid;
   gap: 2px;
   background: #f4f7f1;
@@ -544,10 +544,10 @@ input[type='time'] {
   padding: 12px 14px;
   margin-top: 7px;
 }
-.grain-value .grain-result:empty {
+.grain-value .food-result:empty {
   display: none;
 }
-.dialog-body .grain-value .save-value {
+.dialog-body :is(.grain-value, .protein-editor) .save-value {
   width: 100%;
   height: 44px;
   background: var(--green);
@@ -555,11 +555,11 @@ input[type='time'] {
   font-weight: 600;
   border-radius: 10px;
 }
-.grain-result strong {
+.food-result strong {
   color: var(--green);
   font-size: 18px;
 }
-.grain-caption, .grain-history {
+.grain-caption, .protein-caption, .grain-history {
   overflow-wrap: anywhere;
   color: var(--green);
   text-align: left;
@@ -573,21 +573,87 @@ input[type='time'] {
 .grain-caption svg {
   margin-right: 5px;
 }
-.grain-reference summary {
+.protein-value .row-label {
+  margin-right: auto;
+}
+.protein-caption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.protein-header, .protein-prior {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.protein-header .text-btn {
+  flex-shrink: 0;
+}
+.protein-prior {
+  width: 100%;
+  padding: 13px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.protein-prior b, .protein-prior small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.protein-prior b {
+  color: var(--ink);
+  font-size: 15px;
+}
+.protein-prior small {
+  font-size: 14px;
+}
+.protein-editor, .protein-editor fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 12px;
+}
+.protein-editor {
+  margin-top: 10px;
+}
+.protein-editor .food-result {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.protein-editor small {
+  color: var(--muted);
+}
+.protein-editor .food-reference button {
+  text-align: left;
+  gap: 8px;
+}
+.protein-editor .food-reference b {
+  white-space: nowrap;
+}
+.food-reference summary {
   padding-block: 9px;
 }
-.grain-reference summary svg:last-child {
+.food-reference summary svg:last-child {
   margin-left: auto;
 }
-.grain-reference[open] summary svg:last-child {
+.food-reference[open] summary svg:last-child {
   transform: rotate(180deg);
 }
-.grain-reference > div {
+.food-reference > div {
   max-height: 28vh;
   overflow: auto;
   margin-block: 6px;
 }
-.grain-reference button {
+.food-reference button {
   display: flex;
   justify-content: space-between;
   width: 100%;
@@ -596,7 +662,7 @@ input[type='time'] {
   padding: 10px 4px;
   border-bottom: 1px solid var(--line);
 }
-.grain-reference b {
+.food-reference b {
   color: var(--green);
 }
 .grain-picker {
@@ -615,7 +681,7 @@ input[type='time'] {
 .grain-title:empty, .grain-picker:has([value="cooked"]:checked) .dry-target {
   display: none;
 }
-.grain-choice {
+.food-choice {
   display: flex;
   min-width: 108px;
   padding: 3px;
@@ -623,11 +689,11 @@ input[type='time'] {
   background: #eef1eb;
   gap: 2px;
 }
-.grain-choice label {
+.food-choice label {
   position: relative;
   flex: 1;
 }
-.grain-choice input {
+.food-choice input {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -636,7 +702,7 @@ input[type='time'] {
   margin: 0;
   cursor: pointer;
 }
-.grain-choice span {
+.food-choice span {
   display: grid;
   place-items: center;
   border-radius: 7px;
@@ -645,27 +711,27 @@ input[type='time'] {
   color: var(--muted);
   font-size: 13px;
 }
-.grain-choice input:checked + span {
+.food-choice input:checked + span {
   background: var(--green);
   color: white;
   font-weight: 600;
 }
-.grain-choice input:focus-visible + span {
+.food-choice input:focus-visible + span {
   outline: 2px solid var(--green);
   outline-offset: 1px;
 }
 @media (max-width: 375px) {
-  .grain-choice span { padding-inline: 5px; font-size: 12px; }
+  .food-choice span { padding-inline: 5px; font-size: 12px; }
 }
 @media (max-width: 340px) {
-  .grain-choice { min-width: 90px; }
+  .food-choice { min-width: 90px; }
 }
-.grain-value input[type="number"] {
+:is(.grain-value, .protein-value) input[type="number"] {
   min-width: 62px;
   padding-inline: 6px;
   appearance: textfield;
 }
-.grain-value input[type="number"]::-webkit-inner-spin-button {
+:is(.grain-value, .protein-value) input[type="number"]::-webkit-inner-spin-button {
   appearance: none;
 }
 .value-form input[type='time'] {
